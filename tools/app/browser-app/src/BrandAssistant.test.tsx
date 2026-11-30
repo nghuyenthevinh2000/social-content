@@ -627,4 +627,53 @@ describe('BrandAssistant', () => {
       expect(writeText).toHaveBeenCalledWith('#xaykenhtiktok #thuonghieucanhan');
     });
   });
+
+  test('scrolls chat history to the latest bubble on mount and when returning from another tab', () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(640);
+
+    const { container, rerender } = render(
+      <LocaleProvider>
+        <BrandAssistant onSearchKeyword={vi.fn()} blocked={false} showHistory={false} />
+      </LocaleProvider>,
+    );
+
+    const listOnMount = container.querySelector('.brand-chat-messages') as HTMLDivElement;
+    expect(listOnMount.scrollTop).toBe(640);
+
+    rerender(
+      <LocaleProvider>
+        <BrandAssistant onSearchKeyword={vi.fn()} blocked={false} showHistory />
+      </LocaleProvider>,
+    );
+    expect(container.querySelector('.brand-chat-messages')).toBeNull();
+
+    rerender(
+      <LocaleProvider>
+        <BrandAssistant onSearchKeyword={vi.fn()} blocked={false} showHistory={false} />
+      </LocaleProvider>,
+    );
+    const listOnReturn = container.querySelector('.brand-chat-messages') as HTMLDivElement;
+    expect(listOnReturn.scrollTop).toBe(640);
+  });
+
+  test('scrolls chat history to the latest bubble when focusing or typing a chat message', () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(640);
+
+    const { container } = render(
+      <LocaleProvider>
+        <BrandAssistant onSearchKeyword={vi.fn()} blocked={false} />
+      </LocaleProvider>,
+    );
+
+    const list = container.querySelector('.brand-chat-messages') as HTMLDivElement;
+    const input = screen.getByPlaceholderText('Describe your niche, offer, or answer the question…');
+
+    list.scrollTop = 100;
+    fireEvent.focus(input);
+    expect(list.scrollTop).toBe(640);
+
+    list.scrollTop = 100;
+    fireEvent.change(input, { target: { value: 'New brand idea' } });
+    expect(list.scrollTop).toBe(640);
+  });
 });

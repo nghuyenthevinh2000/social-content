@@ -1381,19 +1381,43 @@ const Home: React.FC = () => {
                 </div>
               </details>
 
-              <details className="panel creator-store">
+              <details className="panel creator-store" id="app-version-info">
                 <summary className="store-summary">
                   <div className="store-header-wrap">
                     <div>
                       <h2>{t.profile.contributorsTitle}</h2>
-                      <p className="muted count">{t.profile.contributorsDesc}</p>
+                      <p className="muted count">{t.profile.versionLabel(__APP_VERSION__, __APP_COMMIT__)}</p>
                     </div>
                     <span className="store-toggle-icon" aria-hidden="true" />
                   </div>
                 </summary>
-                <ul style={{ margin: 0, paddingLeft: 'var(--space-5)' }}>
-                  <li>Christine Erispe</li>
-                </ul>
+                <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+                  <div>
+                    <strong style={{ fontSize: 'var(--text-sm)' }}>{t.profile.changelogTitle}</strong>
+                    <pre
+                      style={{
+                        margin: 'var(--space-1) 0 0',
+                        whiteSpace: 'pre-wrap',
+                        fontSize: 'var(--text-xs)',
+                        fontFamily: 'inherit',
+                        color: 'var(--color-text-muted)',
+                        maxHeight: '220px',
+                        overflowY: 'auto',
+                      }}
+                    >
+                      {__APP_CHANGELOG__}
+                    </pre>
+                  </div>
+                  <div>
+                    <strong style={{ fontSize: 'var(--text-sm)' }}>{t.profile.contributorsTitle}</strong>
+                    <p className="muted count" style={{ margin: 'var(--space-1) 0' }}>
+                      {t.profile.contributorsDesc}
+                    </p>
+                    <ul style={{ margin: 0, paddingLeft: 'var(--space-5)' }}>
+                      <li>Christine Erispe</li>
+                    </ul>
+                  </div>
+                </div>
               </details>
             </>
           ) : tab === 'video' ? (

@@ -97,6 +97,8 @@ export const vi = {
     packGet: (price: string): string => `Nhận gói (${price})`,
     contributorsTitle: 'Đóng góp',
     contributorsDesc: 'Cảm ơn những người đã đóng góp cùng xây dựng ứng dụng này.',
+    versionLabel: (version: string, commit: string): string => `Phiên bản v${version} (${commit})`,
+    changelogTitle: 'Lịch sử cập nhật',
   },
   brand: {
     saveError: 'Không thể lưu thông tin nhân hiệu',

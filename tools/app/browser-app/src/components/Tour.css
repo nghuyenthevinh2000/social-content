@@ -2,6 +2,7 @@
   position: fixed;
   inset: 0;
   z-index: 100000;
+  overflow: hidden;
 }
 
 .tour-blocker {
@@ -25,6 +26,8 @@
   left: 50%;
   transform: translateX(-50%);
   width: min(340px, calc(100vw - var(--space-5)));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   box-sizing: border-box;
   padding: var(--space-3);
   border-radius: var(--radius-md);

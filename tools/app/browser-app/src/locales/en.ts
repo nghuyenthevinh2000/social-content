@@ -98,6 +98,8 @@ export const en: LocaleMessages = {
     packGet: (price: string) => `Get pack (${price})`,
     contributorsTitle: 'Contributors',
     contributorsDesc: 'Thank you to the people who contributed to this app.',
+    versionLabel: (version: string, commit: string) => `Version v${version} (${commit})`,
+    changelogTitle: 'Changelog',
   },
   brand: {
     saveError: 'Unable to save brand profile',

@@ -217,4 +217,37 @@ describe('Tour', () => {
 
     expect(container.querySelector('.tour')).toBeNull();
   });
+
+  test('flips tooltip above target when measured height + gap would overflow bottom', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(260);
+    const target = document.createElement('div');
+    target.className = 'reel-card-foot';
+    target.getBoundingClientRect = () =>
+      ({
+        top: 500,
+        bottom: 550,
+        left: 16,
+        right: 360,
+        width: 344,
+        height: 50,
+        x: 16,
+        y: 500,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    document.body.appendChild(target);
+
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+    const { container } = render(
+      <Tour
+        steps={[{ target: '.reel-card-foot', tab: 'analyzer', title: 'Step 7', text: 'Long description' }]}
+        onTab={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const tip = container.querySelector('.tour-tip') as HTMLElement;
+    expect(tip.style.top).toBe('');
+    expect(tip.style.bottom).toBe('316px');
+    target.remove();
+  });
 });

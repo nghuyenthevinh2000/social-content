@@ -1,6 +1,6 @@
 import { IonIcon } from '@ionic/react';
 import { checkmarkOutline, copyOutline, sendOutline } from 'ionicons/icons';
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import {
   type AssistantMode,
@@ -87,6 +87,7 @@ export const BrandAssistant: React.FC<BrandAssistantProps> = ({
   const [input, setInput] = useState<string>(() => getAssistantInput(mode));
   const [brand, setBrand] = useState<BrandProfile>(() => loadCachedBrand());
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const copiedTimerRef = useRef<number | null>(null);
 
@@ -211,7 +212,7 @@ export const BrandAssistant: React.FC<BrandAssistantProps> = ({
     return blocks.length > 0 ? blocks : <p className="brand-chat-text">{renderFormattedText(text)}</p>;
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
@@ -229,6 +230,16 @@ export const BrandAssistant: React.FC<BrandAssistantProps> = ({
 
   const messages = histories[mode];
   const sending = pending[mode];
+
+  const scrollToLatest = () => {
+    const el = messagesRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  };
+
+  useLayoutEffect(() => {
+    if (showHistory) return;
+    scrollToLatest();
+  }, [showHistory, mode, messages.length, sending, input]);
   const error = errors[mode];
   const modeCopy = m.modes[mode];
   const brandSummary = [
@@ -288,7 +299,7 @@ export const BrandAssistant: React.FC<BrandAssistantProps> = ({
 
       {!showHistory && (
         <>
-          <div className="brand-chat-messages" aria-live="polite">
+          <div ref={messagesRef} className="brand-chat-messages" aria-live="polite">
             <div className="brand-chat-row assistant">
               <div className="brand-chat-msg assistant">
                 <p className="brand-chat-text">{welcomeText}</p>
@@ -402,6 +413,7 @@ export const BrandAssistant: React.FC<BrandAssistantProps> = ({
               placeholder={modeCopy.placeholder}
               aria-label={modeCopy.placeholder}
               value={input}
+              onFocus={scrollToLatest}
               onChange={(e) => {
                 const next = e.target.value;
                 setInput(next);

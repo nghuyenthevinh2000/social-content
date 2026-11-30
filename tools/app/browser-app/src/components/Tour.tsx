@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useLocale } from '../locales';
 import './Tour.css';
@@ -30,6 +30,8 @@ export function Tour({
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [tipRect, setTipRect] = useState<DOMRect | null>(null);
+  const [tipH, setTipH] = useState(240);
+  const tipRef = useRef<HTMLDivElement>(null);
   const step = steps[i];
 
   useEffect(() => {
@@ -52,6 +54,8 @@ export function Tour({
       const nextTipRect = tipEl ? tipEl.getBoundingClientRect() : nextRect;
       setRect((prev) => (sameRect(prev, nextRect) ? prev : nextRect));
       setTipRect((prev) => (sameRect(prev, nextTipRect) ? prev : nextTipRect));
+      const measuredH = tipRef.current?.offsetHeight || 240;
+      setTipH((prev) => (prev === measuredH ? prev : measuredH));
     };
     measure();
     const t = setInterval(measure, 150);
@@ -60,14 +64,13 @@ export function Tour({
 
   const last = i === steps.length - 1;
   const gap = PAD + 10;
-  const tipH = 240;
   const tipStyle: React.CSSProperties = !tipRect
     ? { top: '35%' }
-    : tipRect.bottom + tipH < window.innerHeight
+    : tipRect.bottom + gap + tipH <= window.innerHeight - gap
       ? { top: Math.max(gap, tipRect.bottom + gap) }
-      : tipRect.top - gap - tipH > 0
+      : tipRect.top - gap - tipH >= gap
         ? { bottom: window.innerHeight - tipRect.top + gap }
-        : { top: Math.max(gap, Math.min(tipRect.top + gap, window.innerHeight - tipH)) };
+        : { top: Math.max(gap, Math.min(tipRect.top + gap, window.innerHeight - tipH - gap)) };
 
   return (
     <div className="tour" role="dialog" aria-label={t.tour.dialogAria}>
@@ -83,7 +86,7 @@ export function Tour({
           }}
         />
       )}
-      <div className="tour-tip" style={tipStyle}>
+      <div ref={tipRef} className="tour-tip" style={tipStyle}>
         <strong>{step.title}</strong>
         <p>{step.text}</p>
         <div className="tour-actions">
