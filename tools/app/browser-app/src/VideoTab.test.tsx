@@ -743,6 +743,7 @@ describe('VideoTab and MediaPanel', () => {
     const blobStore = new Map<string, Blob>();
     vi.spyOn(draftMod, 'saveJobBlob').mockImplementation(async (k, b) => {
       blobStore.set(k, b);
+      return 'ok';
     });
     vi.spyOn(draftMod, 'loadJobBlob').mockImplementation(async (k) => blobStore.get(k) ?? null);
     vi.spyOn(draftMod, 'deleteJobBlob').mockImplementation(async (k) => {
@@ -1091,6 +1092,444 @@ describe('VideoTab and MediaPanel', () => {
           method: 'POST',
           body: JSON.stringify({ job_id: 'job_done_1', name: 'My Saved Tpl', visibility: 'public' }),
         }),
+      );
+    });
+  });
+
+  test('isQuotaExceededError detects browser storage quota errors', async () => {
+    const { isQuotaExceededError } = await import('./videoEditDraft');
+    expect(isQuotaExceededError(new DOMException('Quota exceeded', 'QuotaExceededError'))).toBe(true);
+    expect(isQuotaExceededError({ name: 'NS_ERROR_DOM_QUOTA_REACHED' })).toBe(true);
+    expect(isQuotaExceededError({ code: 22 })).toBe(true);
+    expect(isQuotaExceededError(new Error('Network error'))).toBe(false);
+    expect(isQuotaExceededError(null)).toBe(false);
+  });
+
+  test('VideoTab shows sync button in .video-player-box when local cache is missing and caches video from backend', async () => {
+    const draftMod = await import('./videoEditDraft');
+    const blobStore = new Map<string, Blob>();
+    vi.spyOn(draftMod, 'loadJobBlob').mockImplementation(async (k) => blobStore.get(k) ?? null);
+    const saveSpy = vi.spyOn(draftMod, 'saveJobBlob').mockImplementation(async (k, b) => {
+      blobStore.set(k, b);
+      return 'ok';
+    });
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:synced-mobile-video');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const serverJob = {
+      id: 'vj_sync_1',
+      user_id: 'test_uid_123',
+      prompt: 'Cross-device synced video',
+      profile_media_id: 'p1',
+      context_media_ids: [],
+      cost: 230000,
+      cost_usd: 0.23,
+      status: 'completed',
+      video_path: 'videos/test_uid_123/vj_sync_1/output.mp4',
+      error: null,
+      created_at: '2026-11-30T10:00:00Z',
+      started_at: null,
+      finished_at: '2026-11-30T10:01:00Z',
+    };
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input: any) => {
+      const url = String(input);
+      if (url.includes('/api/videos/vj_sync_1/file')) {
+        return Promise.resolve(
+          new Response(new Blob(['synced-mp4-bytes'], { type: 'video/mp4' }), {
+            status: 200,
+            headers: { 'Content-Type': 'video/mp4' },
+          }),
+        );
+      }
+      if (url.endsWith('/api/videos')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, jobs: [serverJob] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.includes('/api/videos/estimate') || url.includes('/api/credits')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, balance: 500000, cost_micro: 230000, cost_usd: 0.23 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, media: [], templates: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    const { container } = render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} mode="history" />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Cross-device synced video').length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getAllByText('Cross-device synced video')[0]);
+
+    const syncBtn = await waitFor(() => {
+      const btn = container.querySelector('.video-player-box .video-sync-btn') as HTMLButtonElement | null;
+      expect(btn).not.toBeNull();
+      return btn!;
+    });
+    expect(syncBtn.textContent).toContain('Đồng bộ video');
+
+    fireEvent.click(syncBtn);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/videos/vj_sync_1/file?uid=test_uid_123&proxy=1'),
+        expect.anything(),
+      );
+      expect(saveSpy).toHaveBeenCalledWith('video_cache_vj_sync_1', expect.any(Blob));
+    });
+
+    await waitFor(() => {
+      const videoEl = container.querySelector('.video-player-box video') as HTMLVideoElement;
+      expect(videoEl.getAttribute('src')).toBe('blob:synced-mobile-video');
+      expect(container.querySelector('.video-player-box .video-sync-btn')).toBeNull();
+    });
+  });
+
+  test('VideoTab warns with a popup when local storage is full during sync', async () => {
+    const draftMod = await import('./videoEditDraft');
+    vi.spyOn(draftMod, 'loadJobBlob').mockResolvedValue(null);
+    vi.spyOn(draftMod, 'saveJobBlob').mockResolvedValue('quota_exceeded');
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:temp-stream');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const serverJob = {
+      id: 'vj_full_1',
+      user_id: 'test_uid_123',
+      prompt: 'Storage full video',
+      profile_media_id: 'p1',
+      context_media_ids: [],
+      cost: 230000,
+      cost_usd: 0.23,
+      status: 'completed',
+      video_path: 'videos/test_uid_123/vj_full_1/output.mp4',
+      error: null,
+      created_at: '2026-11-30T10:00:00Z',
+      started_at: null,
+      finished_at: '2026-11-30T10:01:00Z',
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input: any) => {
+      const url = String(input);
+      if (url.includes('/api/videos/vj_full_1/file')) {
+        return Promise.resolve(
+          new Response(new Blob(['huge-mp4'], { type: 'video/mp4' }), {
+            status: 200,
+            headers: { 'Content-Type': 'video/mp4' },
+          }),
+        );
+      }
+      if (url.endsWith('/api/videos')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, jobs: [serverJob] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, media: [], templates: [], balance: 500000 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    const { container } = render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} mode="history" />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Storage full video').length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getAllByText('Storage full video')[0]);
+
+    const syncBtn = await waitFor(() => {
+      const btn = container.querySelector('.video-player-box .video-sync-btn') as HTMLButtonElement | null;
+      expect(btn).not.toBeNull();
+      return btn!;
+    });
+
+    fireEvent.click(syncBtn);
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Bộ nhớ thiết bị đã đầy');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đã hiểu' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+  });
+
+  test('VideoTab shows sync-to-cloud button when edit_plan upload failed and retries upload', async () => {
+    const clientRenderMod = await import('./videoClientRender');
+    const draftMod = await import('./videoEditDraft');
+    const blobStore = new Map<string, Blob>([
+      ['plan_src_vp_fail', new File(['src'], 'clip.mp4', { type: 'video/mp4' })],
+    ]);
+    vi.spyOn(clientRenderMod, 'renderVideoEditPlan').mockResolvedValue(new Blob(['rendered'], { type: 'video/mp4' }));
+    vi.spyOn(draftMod, 'loadJobBlob').mockImplementation(async (k) => blobStore.get(k) ?? null);
+    vi.spyOn(draftMod, 'saveJobBlob').mockImplementation(async (k, b) => {
+      blobStore.set(k, b);
+      return 'ok';
+    });
+    vi.spyOn(draftMod, 'deleteJobBlob').mockImplementation(async (k) => {
+      blobStore.delete(k);
+    });
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:local-rendered');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const planJob: any = {
+      id: 'vp_fail',
+      user_id: 'test_uid_123',
+      prompt: 'Unsynced edit plan',
+      profile_media_id: '',
+      context_media_ids: [],
+      cost: 0,
+      cost_usd: 0,
+      status: 'completed',
+      video_path: 'videos/test_uid_123/vp_fail/edit_config.json',
+      error: null,
+      created_at: '2026-11-30T10:00:00Z',
+      started_at: null,
+      finished_at: '2026-11-30T10:01:00Z',
+      job_type: 'edit_plan',
+    };
+
+    let uploadAttempts = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input: any, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || 'GET';
+      if (url.endsWith('/api/videos/vp_fail/plan')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, plan: { width: 720, height: 1280, fps: 24, effects: [] } }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.endsWith('/api/videos/vp_fail/file') && method === 'POST') {
+        uploadAttempts += 1;
+        if (uploadAttempts === 1) {
+          return Promise.resolve(new Response(JSON.stringify({ error: 'Offline' }), { status: 500 }));
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ ok: true, job: { ...planJob, video_path: 'videos/test_uid_123/vp_fail/output.mp4' } }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      if (url.endsWith('/api/videos')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, jobs: [planJob] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, media: [], templates: [], balance: 500000 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    const { container } = render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} mode="history" />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Unsynced edit plan').length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getAllByText('Unsynced edit plan')[0]);
+
+    const uploadSyncBtn = await waitFor(() => {
+      const btn = container.querySelector('.video-player-box .video-sync-btn') as HTMLButtonElement | null;
+      expect(btn).not.toBeNull();
+      return btn!;
+    });
+    expect(uploadSyncBtn.textContent).toContain('Đồng bộ lên máy chủ');
+
+    fireEvent.click(uploadSyncBtn);
+
+    await waitFor(() => {
+      expect(uploadAttempts).toBe(2);
+      expect(container.querySelector('.video-player-box .video-sync-btn')).toBeNull();
+    });
+  });
+
+  test('VideoTab shows Paused status and Play button when edit_plan render fails and resumes on Play click', async () => {
+    const clientRenderMod = await import('./videoClientRender');
+    const draftMod = await import('./videoEditDraft');
+    const blobStore = new Map<string, Blob>([
+      ['plan_src_vp_pause', new File(['src'], 'clip.mp4', { type: 'video/mp4' })],
+    ]);
+    let renderCalls = 0;
+    vi.spyOn(clientRenderMod, 'renderVideoEditPlan').mockImplementation(async () => {
+      renderCalls += 1;
+      if (renderCalls === 1) {
+        throw new Error('Interrupted on mobile');
+      }
+      return new Blob(['resumed-mp4'], { type: 'video/mp4' });
+    });
+    vi.spyOn(draftMod, 'loadJobBlob').mockImplementation(async (k) => blobStore.get(k) ?? null);
+    vi.spyOn(draftMod, 'saveJobBlob').mockImplementation(async (k, b) => {
+      blobStore.set(k, b);
+      return 'ok';
+    });
+    vi.spyOn(draftMod, 'deleteJobBlob').mockImplementation(async (k) => {
+      blobStore.delete(k);
+    });
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:resumed-video');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const planJob: any = {
+      id: 'vp_pause',
+      user_id: 'test_uid_123',
+      prompt: 'Paused render job',
+      profile_media_id: '',
+      context_media_ids: [],
+      cost: 0,
+      cost_usd: 0,
+      status: 'completed',
+      video_path: 'videos/test_uid_123/vp_pause/edit_config.json',
+      error: null,
+      created_at: '2026-11-30T10:00:00Z',
+      started_at: null,
+      finished_at: '2026-11-30T10:01:00Z',
+      job_type: 'edit_plan',
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input: any, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || 'GET';
+      if (url.endsWith('/api/videos/vp_pause/plan')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, plan: { width: 720, height: 1280, fps: 24, effects: [] } }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.endsWith('/api/videos/vp_pause/file') && method === 'POST') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ ok: true, job: { ...planJob, video_path: 'videos/test_uid_123/vp_pause/output.mp4' } }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      if (url.endsWith('/api/videos')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, jobs: [planJob] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, media: [], templates: [], balance: 500000 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    const { container } = render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} mode="history" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Tạm dừng')).toBeInTheDocument();
+    });
+    expect(container.querySelector('.status-chip.paused')).not.toBeNull();
+
+    fireEvent.click(screen.getAllByText('Paused render job')[0]);
+    expect(screen.getByText(/Quá trình render đang tạm dừng/)).toBeInTheDocument();
+
+    const playBtn = container.querySelector(
+      '.video-card-head-right button[aria-label="Tiếp tục render"]',
+    ) as HTMLButtonElement;
+    expect(playBtn).not.toBeNull();
+    fireEvent.click(playBtn);
+
+    await waitFor(() => {
+      expect(renderCalls).toBe(2);
+      expect(screen.getByText('Hoàn tất')).toBeInTheDocument();
+      expect((container.querySelector('.video-player-box video') as HTMLVideoElement)?.getAttribute('src')).toBe(
+        'blob:resumed-video',
+      );
+    });
+  });
+
+  test('VideoTab shows Paused when source is missing on device and Play button refreshes completed backend mp4', async () => {
+    const draftMod = await import('./videoEditDraft');
+    vi.spyOn(draftMod, 'loadJobBlob').mockResolvedValue(null);
+
+    const planJob: any = {
+      id: 'vp_remote',
+      user_id: 'test_uid_123',
+      prompt: 'Remote pending upload',
+      profile_media_id: '',
+      context_media_ids: [],
+      cost: 0,
+      cost_usd: 0,
+      status: 'completed',
+      video_path: 'videos/test_uid_123/vp_remote/edit_config.json',
+      error: null,
+      created_at: '2026-11-30T10:00:00Z',
+      started_at: null,
+      finished_at: '2026-11-30T10:01:00Z',
+      job_type: 'edit_plan',
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input: any) => {
+      const url = String(input);
+      if (url.endsWith('/api/videos/vp_remote')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ ok: true, job: { ...planJob, video_path: 'videos/test_uid_123/vp_remote/output.mp4' } }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      if (url.endsWith('/api/videos')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, jobs: [planJob] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, media: [], templates: [], balance: 500000 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    const { container } = render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} mode="history" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Tạm dừng')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getAllByText('Remote pending upload')[0]);
+    expect(screen.getByText(/video gốc chưa có trên thiết bị này/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Tiếp tục render' })[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText('Hoàn tất')).toBeInTheDocument();
+      expect((container.querySelector('.video-player-box video') as HTMLVideoElement)?.getAttribute('src')).toBe(
+        '/api/videos/vp_remote/file?uid=test_uid_123',
       );
     });
   });

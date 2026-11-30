@@ -512,11 +512,13 @@ class Handler(BaseHTTPRequestHandler):
             if not job or not job.get("video_path"):
                 _json(self, 404, {"error": "Video file chưa sẵn sàng hoặc không tồn tại."})
                 return
-            is_download = "download" in parse_qs(parsed.query)
+            qs = parse_qs(parsed.query)
+            is_download = "download" in qs
+            is_proxy = "proxy" in qs
             filename = f"video-{match.group(1)}.mp4" if is_download else None
             public_endpoint = os.environ.get("BLOB_PUBLIC_ENDPOINT", "")
             is_internal = not public_endpoint or "localhost" in public_endpoint or "127.0.0.1" in public_endpoint or "rustfs" in public_endpoint
-            if not is_internal:
+            if not is_internal and not is_proxy:
                 video_url = blobs.url(job["video_path"], ttl=3600, filename=filename)
                 self.send_response(302)
                 self.send_header("Location", video_url)

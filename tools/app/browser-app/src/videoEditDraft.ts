@@ -108,24 +108,47 @@ export function clearEditDraft(): void {
   void saveEditVideoFile(null);
 }
 
-export async function saveJobBlob(key: string, blob: Blob): Promise<void> {
+export type SaveBlobResult = 'ok' | 'quota_exceeded' | 'unavailable';
+
+export function isQuotaExceededError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const anyErr = err as { name?: unknown; code?: unknown; message?: unknown };
+  const name = typeof anyErr.name === 'string' ? anyErr.name : '';
+  const message = typeof anyErr.message === 'string' ? anyErr.message : '';
+  const code = typeof anyErr.code === 'number' ? anyErr.code : -1;
+  return (
+    name === 'QuotaExceededError' ||
+    name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    code === 22 ||
+    code === 1014 ||
+    /quota/i.test(`${name} ${message}`)
+  );
+}
+
+export async function saveJobBlob(key: string, blob: Blob): Promise<SaveBlobResult> {
   const db = await openVideoDb();
-  if (!db) return;
+  if (!db) return 'unavailable';
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (result: SaveBlobResult) => {
+      if (settled) return;
+      settled = true;
+      try {
+        db.close();
+      } catch {
+        // ignore close errors
+      }
+      resolve(result);
+    };
     try {
       const tx = db.transaction(IDB_STORE, 'readwrite');
-      tx.objectStore(IDB_STORE).put(blob, key);
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => {
-        db.close();
-        resolve();
-      };
-    } catch {
-      db.close();
-      resolve();
+      const req = tx.objectStore(IDB_STORE).put(blob, key);
+      tx.oncomplete = () => finish('ok');
+      req.onerror = () => finish(isQuotaExceededError(req.error ?? tx.error) ? 'quota_exceeded' : 'unavailable');
+      tx.onerror = () => finish(isQuotaExceededError(tx.error ?? req.error) ? 'quota_exceeded' : 'unavailable');
+      tx.onabort = () => finish(isQuotaExceededError(tx.error ?? req.error) ? 'quota_exceeded' : 'unavailable');
+    } catch (err) {
+      finish(isQuotaExceededError(err) ? 'quota_exceeded' : 'unavailable');
     }
   });
 }

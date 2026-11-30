@@ -1,8 +1,8 @@
 import { IonIcon, IonToast } from '@ionic/react';
-import { bookmarkOutline, downloadOutline, trashOutline } from 'ionicons/icons';
+import { bookmarkOutline, downloadOutline, playOutline, syncOutline, trashOutline } from 'ionicons/icons';
 import { useEffect, useRef, useState } from 'react';
 
-import { apiJson } from '../api';
+import { apiFetch, apiJson } from '../api';
 import type { User } from '../firebase';
 import { type LocaleMessages, useLocale } from '../locales';
 import {
@@ -214,7 +214,20 @@ export function VideoTab({
   const [localRenderedUrls, setLocalRenderedUrls] = useState<Record<string, string>>({});
   const [clientRenderPct, setClientRenderPct] = useState<Record<string, number>>({});
   const [clientRenderErrors, setClientRenderErrors] = useState<Record<string, string>>({});
+  const [syncingJobIds, setSyncingJobIds] = useState<Record<string, boolean>>({});
+  const [storageFullModalOpen, setStorageFullModalOpen] = useState(false);
   const renderingJobIdsRef = useRef<Set<string>>(new Set());
+  const checkedCacheIdsRef = useRef<Set<string>>(new Set());
+  const resumeFileInputRef = useRef<HTMLInputElement>(null);
+  const resumeTargetJobIdRef = useRef<string | null>(null);
+
+  const cacheJobBlob = async (key: string, blob: Blob) => {
+    const res = await saveJobBlob(key, blob);
+    if (res === 'quota_exceeded') {
+      setStorageFullModalOpen(true);
+    }
+    return res;
+  };
 
   const profileMediaList = mediaList.filter((m) => m.kind === 'profile');
   const contextMediaList = mediaList.filter((m) => m.kind === 'context');
@@ -385,6 +398,28 @@ export function VideoTab({
   }, [jobs]);
 
   useEffect(() => {
+    const toCheck = jobs.filter((j) => {
+      const isPlan = j.job_type === 'edit_plan';
+      const isServerMp4 = Boolean(j.video_path && (!isPlan || j.video_path.endsWith('.mp4')));
+      return (
+        j.status === 'completed' && isServerMp4 && !localRenderedUrls[j.id] && !checkedCacheIdsRef.current.has(j.id)
+      );
+    });
+    if (toCheck.length === 0) return;
+
+    for (const j of toCheck) {
+      checkedCacheIdsRef.current.add(j.id);
+      void (async () => {
+        const cached = await loadJobBlob(`video_cache_${j.id}`);
+        if (cached && typeof URL.createObjectURL === 'function') {
+          const objectUrl = URL.createObjectURL(cached);
+          setLocalRenderedUrls((prev) => (prev[j.id] ? prev : { ...prev, [j.id]: objectUrl }));
+        }
+      })();
+    }
+  }, [jobs, localRenderedUrls]);
+
+  useEffect(() => {
     const planJobs = jobs.filter(
       (j) =>
         j.job_type === 'edit_plan' &&
@@ -436,13 +471,14 @@ export function VideoTab({
             );
             if (upRes.ok && upRes.job) {
               setJobs((prev) => prev.map((item) => (item.id === j.id ? upRes.job! : item)));
+              await cacheJobBlob(`video_cache_${j.id}`, outBlob);
               await deleteJobBlob(`plan_src_${j.id}`);
               await deleteJobBlob(`plan_out_${j.id}`);
             } else {
-              await saveJobBlob(`plan_out_${j.id}`, outBlob);
+              await cacheJobBlob(`plan_out_${j.id}`, outBlob);
             }
           } catch {
-            await saveJobBlob(`plan_out_${j.id}`, outBlob);
+            await cacheJobBlob(`plan_out_${j.id}`, outBlob);
           }
         } catch (err: any) {
           setClientRenderErrors((prev) => ({
@@ -530,7 +566,7 @@ export function VideoTab({
               }),
             });
             if (res.ok && res.job) {
-              await saveJobBlob(`plan_src_${res.job.id}`, localVideoFile);
+              await cacheJobBlob(`plan_src_${res.job.id}`, localVideoFile);
             }
             usedClientPlan = true;
           } catch {
@@ -640,6 +676,108 @@ export function VideoTab({
     }
   };
 
+  const handleSyncFromBackend = async (job: VideoJob) => {
+    setSyncingJobIds((prev) => ({ ...prev, [job.id]: true }));
+    try {
+      const base = videoFileUrl(job);
+      const res = await apiFetch(`${base}${base.includes('?') ? '&' : '?'}proxy=1`);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      if (typeof URL.createObjectURL === 'function') {
+        const objectUrl = URL.createObjectURL(blob);
+        setLocalRenderedUrls((prev) => {
+          const oldUrl = prev[job.id];
+          if (oldUrl && oldUrl !== objectUrl && typeof URL.revokeObjectURL === 'function') {
+            URL.revokeObjectURL(oldUrl);
+          }
+          return { ...prev, [job.id]: objectUrl };
+        });
+      }
+      const saved = await cacheJobBlob(`video_cache_${job.id}`, blob);
+      if (saved === 'ok') {
+        setNotice({ type: 'success', text: m.syncedNotice });
+      }
+    } catch {
+      setNotice({ type: 'error', text: m.syncError });
+    } finally {
+      setSyncingJobIds((prev) => {
+        const next = { ...prev };
+        delete next[job.id];
+        return next;
+      });
+    }
+  };
+
+  const handleSyncUploadToBackend = async (job: VideoJob) => {
+    setSyncingJobIds((prev) => ({ ...prev, [job.id]: true }));
+    try {
+      let outBlob = await loadJobBlob(`plan_out_${job.id}`);
+      if (!outBlob && localRenderedUrls[job.id]) {
+        const res = await fetch(localRenderedUrls[job.id]);
+        if (res.ok) {
+          outBlob = await res.blob();
+        }
+      }
+      if (!outBlob) {
+        throw new Error('Missing local rendered video');
+      }
+      const upRes = await apiJson<{ ok: boolean; job?: VideoJob }>(`/api/videos/${encodeURIComponent(job.id)}/file`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'video/mp4' },
+        body: outBlob,
+      });
+      if (!upRes.ok || !upRes.job) {
+        throw new Error('Upload failed');
+      }
+      setJobs((prev) => prev.map((item) => (item.id === job.id ? upRes.job! : item)));
+      await cacheJobBlob(`video_cache_${job.id}`, outBlob);
+      await deleteJobBlob(`plan_src_${job.id}`);
+      await deleteJobBlob(`plan_out_${job.id}`);
+      setNotice({ type: 'success', text: m.syncUploadedNotice });
+    } catch {
+      setNotice({ type: 'error', text: m.syncError });
+    } finally {
+      setSyncingJobIds((prev) => {
+        const next = { ...prev };
+        delete next[job.id];
+        return next;
+      });
+    }
+  };
+
+  const handleResumeClientRender = async (job: VideoJob) => {
+    const existing = (await loadJobBlob(`plan_out_${job.id}`)) || (await loadJobBlob(`plan_src_${job.id}`));
+    if (existing) {
+      setClientRenderErrors((prev) => {
+        const next = { ...prev };
+        delete next[job.id];
+        return next;
+      });
+      setExpandedIds((prev) => ({ ...prev, [job.id]: true }));
+      return;
+    }
+
+    try {
+      const res = await apiJson<{ ok: boolean; job?: VideoJob }>(`/api/videos/${encodeURIComponent(job.id)}`);
+      if (res.ok && res.job?.video_path?.endsWith('.mp4')) {
+        setJobs((prev) => prev.map((item) => (item.id === job.id ? res.job! : item)));
+        setClientRenderErrors((prev) => {
+          const next = { ...prev };
+          delete next[job.id];
+          return next;
+        });
+        return;
+      }
+    } catch {
+      // Fall through to file picker if job refresh fails
+    }
+
+    resumeTargetJobIdRef.current = job.id;
+    resumeFileInputRef.current?.click();
+  };
+
   const handleDeleteJob = async (jobId: string) => {
     try {
       setJobs((prev) => prev.filter((j) => j.id !== jobId));
@@ -652,8 +790,10 @@ export function VideoTab({
         delete next[jobId];
         return next;
       });
+      checkedCacheIdsRef.current.delete(jobId);
       void deleteJobBlob(`plan_src_${jobId}`);
       void deleteJobBlob(`plan_out_${jobId}`);
+      void deleteJobBlob(`video_cache_${jobId}`);
       await apiJson(`/api/videos/${jobId}/delete`, { method: 'POST' });
       fetchJobs();
     } catch (err: any) {
@@ -824,15 +964,8 @@ export function VideoTab({
                             {anchorProfile ? (
                               <img className="template-anchor-img" src={mediaUrl(anchorProfile)} alt="" />
                             ) : (
-                              <svg
-                                className="template-anchor-svg"
-                                viewBox="0 0 120 168"
-                                aria-hidden="true"
-                              >
-                                <path
-                                  d="M20 168 C22 132 38 118 60 118 C82 118 98 132 100 168 Z"
-                                  fill="#334155"
-                                />
+                              <svg className="template-anchor-svg" viewBox="0 0 120 168" aria-hidden="true">
+                                <path d="M20 168 C22 132 38 118 60 118 C82 118 98 132 100 168 Z" fill="#334155" />
                                 <rect x="51" y="99" width="18" height="24" rx="8" fill="#e2a886" />
                                 <path
                                   d="M35 66 C35 42 46 30 60 30 C74 30 85 42 85 66 C85 88 74 105 60 105 C46 105 35 88 35 66 Z"
@@ -856,10 +989,7 @@ export function VideoTab({
                           </div>
                           <div className="template-overlays" aria-hidden="true">
                             {hookStyle && (
-                              <span
-                                className="template-overlay-hook"
-                                style={{ background: hookBg, color: hookText }}
-                              >
+                              <span className="template-overlay-hook" style={{ background: hookBg, color: hookText }}>
                                 HOOK
                               </span>
                             )}
@@ -926,7 +1056,6 @@ export function VideoTab({
                     );
                   })}
                 </div>
-                <small className="muted">{m.edit.templateHint}</small>
               </div>
             )}
 
@@ -1047,6 +1176,29 @@ export function VideoTab({
           </>
         ) : (
           <>
+            <input
+              ref={resumeFileInputRef}
+              type="file"
+              accept="video/*"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null;
+                e.target.value = '';
+                const targetId = resumeTargetJobIdRef.current;
+                resumeTargetJobIdRef.current = null;
+                if (!file || !targetId) return;
+                void (async () => {
+                  const saved = await cacheJobBlob(`plan_src_${targetId}`, file);
+                  if (saved !== 'ok') return;
+                  setClientRenderErrors((prev) => {
+                    const next = { ...prev };
+                    delete next[targetId];
+                    return next;
+                  });
+                  setExpandedIds((prev) => ({ ...prev, [targetId]: true }));
+                })();
+              }}
+            />
             <div className="video-header-row">
               <h2 className="video-section-heading">{m.historyHeading(jobs.length)}</h2>
               {jobs.length > 0 && (
@@ -1067,6 +1219,9 @@ export function VideoTab({
                   const renderPct = clientRenderPct[j.id];
                   const renderErr = clientRenderErrors[j.id];
                   const isServerMp4 = Boolean(j.video_path && (!isPlanJob || j.video_path.endsWith('.mp4')));
+                  const isPlanPaused =
+                    j.status === 'completed' && isPlanJob && !isServerMp4 && !localUrl && Boolean(renderErr);
+                  const displayStatus = isPlanPaused ? 'paused' : j.status;
                   const playableUrl = localUrl || (isServerMp4 ? videoFileUrl(j) : null);
                   const downloadHref = isServerMp4 ? videoDownloadUrl(j) : localUrl || null;
                   return (
@@ -1077,7 +1232,7 @@ export function VideoTab({
                         title={expanded ? m.cardCollapseTitle : m.cardExpandTitle}
                       >
                         <div className="video-card-head-left">
-                          <span className={`status-chip ${j.status}`}>{m.status[j.status]}</span>
+                          <span className={`status-chip ${displayStatus}`}>{m.status[displayStatus]}</span>
                           <span className="duration-tag">
                             {j.job_type === 'edit' || isPlanJob ? m.edit.jobBadge : m.aiJobBadge}
                           </span>
@@ -1095,6 +1250,21 @@ export function VideoTab({
                               }}
                             >
                               {m.cancelAndRefund}
+                            </button>
+                          )}
+
+                          {isPlanPaused && (
+                            <button
+                              type="button"
+                              className="media-action-btn icon-action-btn resume-render-btn"
+                              aria-label={m.resumeRenderBtn}
+                              title={m.resumeRenderBtn}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleResumeClientRender(j);
+                              }}
+                            >
+                              <IonIcon icon={playOutline} aria-hidden="true" />
                             </button>
                           )}
 
@@ -1213,15 +1383,58 @@ export function VideoTab({
                           </div>
                         )}
 
-                        {j.status === 'completed' && isPlanJob && renderErr && (
-                          <div className="video-error-text">
-                            {m.errorPrefix} {renderErr}
+                        {isPlanPaused && (
+                          <div className="video-paused-box">
+                            <span>
+                              {renderErr === 'Source video not found on this device.'
+                                ? m.pausedMissingSource
+                                : m.pausedRenderHint}
+                            </span>
+                            <button
+                              type="button"
+                              className="media-action-btn resume-render-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleResumeClientRender(j);
+                              }}
+                            >
+                              <IonIcon icon={playOutline} aria-hidden="true" />
+                              <span>{m.resumeRenderBtn}</span>
+                            </button>
                           </div>
                         )}
 
                         {j.status === 'completed' && playableUrl && (
                           <div className="video-player-box">
                             <video controls playsInline className="video-player" src={playableUrl} />
+                            {isServerMp4 && !localUrl && (
+                              <button
+                                type="button"
+                                className="media-action-btn video-sync-btn"
+                                disabled={Boolean(syncingJobIds[j.id])}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleSyncFromBackend(j);
+                                }}
+                              >
+                                <IonIcon icon={syncOutline} aria-hidden="true" />
+                                <span>{syncingJobIds[j.id] ? m.syncingVideoBtn : m.syncVideoBtn}</span>
+                              </button>
+                            )}
+                            {!isServerMp4 && Boolean(localUrl) && (
+                              <button
+                                type="button"
+                                className="media-action-btn video-sync-btn"
+                                disabled={Boolean(syncingJobIds[j.id])}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleSyncUploadToBackend(j);
+                                }}
+                              >
+                                <IonIcon icon={syncOutline} aria-hidden="true" />
+                                <span>{syncingJobIds[j.id] ? m.syncingVideoBtn : m.syncUploadBtn}</span>
+                              </button>
+                            )}
                           </div>
                         )}
 
@@ -1341,6 +1554,20 @@ export function VideoTab({
                 disabled={savingTemplate || !saveTemplateName.trim()}
               >
                 {m.edit.saveTemplateConfirm}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Local Storage Full Warning Modal */}
+      {storageFullModalOpen && (
+        <div className="modal-overlay" role="alertdialog" aria-modal="true" aria-labelledby="storage-full-title">
+          <div className="confirm-dialog">
+            <h3 id="storage-full-title">{m.storageFullTitle}</h3>
+            <p className="muted dialog-subtext">{m.storageFullDesc}</p>
+            <div className="dialog-actions">
+              <button type="button" className="btn-confirm" onClick={() => setStorageFullModalOpen(false)}>
+                {m.storageFullOk}
               </button>
             </div>
           </div>
