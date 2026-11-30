@@ -1393,7 +1393,6 @@ const Home: React.FC = () => {
                 </summary>
                 <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
                   <div>
-                    <strong style={{ fontSize: 'var(--text-sm)' }}>{t.profile.changelogTitle}</strong>
                     <pre
                       style={{
                         margin: 'var(--space-1) 0 0',

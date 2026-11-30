@@ -2,7 +2,7 @@ import React from 'react';
 
 import type { LocaleMessages } from '../locales';
 
-import type { AnalysisSection } from './TopicCard';
+import { TranscriptBody, type AnalysisSection } from './TopicCard';
 import { formatNumber, getTopicReelUrl } from './format';
 import type { JobKind, Sheet, Topic } from './types';
 
@@ -21,9 +21,13 @@ function commonSections(topic: Topic, m: LocaleMessages['analysis']): AnalysisSe
     {
       label: m.transcriptLabel,
       body: (
-        <p className="transcript-text">
-          {topic.transcript && topic.transcript.trim() ? topic.transcript : m.noTranscript}
-        </p>
+        <TranscriptBody
+          transcript={topic.transcript}
+          noTranscriptText={m.noTranscript}
+          labelText={m.transcriptLabel}
+          copyText={m.copyTranscript}
+          copiedText={m.copiedBtn}
+        />
       ),
     },
   ];

@@ -5,6 +5,15 @@ All notable changes to AIBrand (`tools/app`) are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-11-30
+
+### Added
+- One-tap transcript copy with iOS Safari synchronous fallback, `Sao chép`/`Copy` button, and green toast/highlight feedback.
+- `tools/app/Makefile` for redeploying backend, dm-service, and frontend.
+
+### Removed
+- Redundant `"Lịch sử cập nhật"` heading inside `#app-version-info`.
+
 ## [0.1.0] - 2026-11-30
 
 ### Added

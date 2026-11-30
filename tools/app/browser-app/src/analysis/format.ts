@@ -69,25 +69,66 @@ export function formatTopicForEdit(topic: Topic): string {
   return title ? `Apply edit style inspired by "${title}" to my video.` : '';
 }
 
-export function copyToClipboard(text: string): Promise<void> {
-  if (navigator.clipboard && window.isSecureContext) {
-    return navigator.clipboard.writeText(text);
-  }
+function isIOS(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return (
+    /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
+
+function copyWithExecCommand(text: string): boolean {
   const textarea = document.createElement('textarea');
   textarea.value = text;
+  textarea.readOnly = false;
   textarea.style.position = 'fixed';
-  textarea.style.left = '-999999px';
+  textarea.style.top = '0';
+  textarea.style.left = '0';
+  textarea.style.width = '2em';
+  textarea.style.height = '2em';
+  textarea.style.padding = '0';
+  textarea.style.border = 'none';
+  textarea.style.outline = 'none';
+  textarea.style.boxShadow = 'none';
+  textarea.style.background = 'transparent';
+  textarea.style.color = 'transparent';
+  textarea.style.caretColor = 'transparent';
+  textarea.style.fontSize = '16px';
   document.body.appendChild(textarea);
-  textarea.focus();
-  textarea.select();
-  try {
-    document.execCommand('copy');
-    textarea.remove();
-    return Promise.resolve();
-  } catch (err) {
-    textarea.remove();
-    return Promise.reject(err);
+  textarea.focus({ preventScroll: true });
+  const range = document.createRange();
+  range.selectNodeContents(textarea);
+  const selection = window.getSelection();
+  if (selection) {
+    selection.removeAllRanges();
+    selection.addRange(range);
   }
+  textarea.select();
+  textarea.setSelectionRange(0, text.length);
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    selection?.removeAllRanges();
+    textarea.blur();
+    textarea.remove();
+  }
+}
+
+export function copyToClipboard(text: string): Promise<void> {
+  if (isIOS()) {
+    if (copyWithExecCommand(text)) return Promise.resolve();
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return Promise.reject(new Error('Copy failed'));
+  }
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard
+      .writeText(text)
+      .catch(() => (copyWithExecCommand(text) ? Promise.resolve() : Promise.reject(new Error('Copy failed'))));
+  }
+  return copyWithExecCommand(text) ? Promise.resolve() : Promise.reject(new Error('Copy failed'));
 }
 
 export const cleanTopicTitle = (title?: string | null): string => {

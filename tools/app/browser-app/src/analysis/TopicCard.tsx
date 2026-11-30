@@ -1,13 +1,88 @@
-import React, { useState } from 'react';
+import { IonToast } from '@ionic/react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { useLocale } from '../locales';
 
-import { formatCompact, formatNumber, getEmbedUrl, getTopicReelUrl, inferPlatform, PLATFORM_LABELS } from './format';
+import {
+  copyToClipboard,
+  formatCompact,
+  formatNumber,
+  getEmbedUrl,
+  getTopicReelUrl,
+  inferPlatform,
+  PLATFORM_LABELS,
+} from './format';
 import type { Topic } from './types';
 
 export type AnalysisSection = {
   label: string;
   body: React.ReactNode;
+};
+
+export const TranscriptBody: React.FC<{
+  transcript?: string;
+  noTranscriptText: string;
+  labelText: string;
+  copyText: string;
+  copiedText: string;
+}> = ({ transcript, noTranscriptText, labelText, copyText, copiedText }) => {
+  const [copied, setCopied] = useState(false);
+  const pRef = useRef<HTMLParagraphElement>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const text = transcript?.trim();
+  if (!text) return <p className="transcript-text">{noTranscriptText}</p>;
+
+  const handleCopy = () => {
+    setCopied(true);
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setCopied(false), 2000);
+    void copyToClipboard(text).catch((err) => {
+      console.error('Failed to copy transcript:', err);
+      if (pRef.current) {
+        const range = document.createRange();
+        range.selectNodeContents(pRef.current);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
+    });
+  };
+
+  return (
+    <>
+      <p
+        ref={pRef}
+        className={`transcript-text copyable ${copied ? 'copied' : ''}`}
+        title={copied ? copiedText : labelText}
+        data-copied-label={copied ? copiedText : undefined}
+        onClick={handleCopy}
+      >
+        {transcript}
+      </p>
+      <button
+        type="button"
+        className={`copy-topic-btn transcript-copy-btn ${copied ? 'copied' : ''}`}
+        onClick={handleCopy}
+      >
+        {copied ? copiedText : copyText}
+      </button>
+      <IonToast
+        isOpen={copied}
+        message={copiedText}
+        color="success"
+        duration={2000}
+        position="top"
+        onDidDismiss={() => setCopied(false)}
+      />
+    </>
+  );
 };
 
 type TopicCardProps = {

@@ -378,6 +378,134 @@ describe('Analysis results rendering', () => {
     expect(screen.queryByText(/Glasser API:/)).not.toBeInTheDocument();
   });
 
+  test('copies transcript when clicking transcript paragraph in reel analysis details', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    Object.defineProperty(window, 'isSecureContext', {
+      value: true,
+      configurable: true,
+    });
+    setupMockFetch({ job_reel_1: savedReelJobFixture });
+
+    render(
+      <MemoryRouter initialEntries={['/?tab=analyzer&job_id=job_reel_1']}>
+        <Home />
+      </MemoryRouter>,
+    );
+
+    const transcriptEl = await waitFor(() => {
+      const el = document.querySelector(
+        '#results-analysis > div.sheet > div.topics.topics-carousel > article > details > div > div:nth-child(1) > p',
+      );
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+
+    fireEvent.click(transcriptEl);
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('Reel transcript 1');
+      expect(transcriptEl).toHaveClass('copied');
+    });
+  });
+
+  test('falls back to execCommand copy when navigator.clipboard.writeText rejects', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('NotAllowedError'));
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    Object.defineProperty(window, 'isSecureContext', {
+      value: true,
+      configurable: true,
+    });
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommand,
+      configurable: true,
+    });
+    setupMockFetch({ job_reel_1: savedReelJobFixture });
+
+    render(
+      <MemoryRouter initialEntries={['/?tab=analyzer&job_id=job_reel_1']}>
+        <Home />
+      </MemoryRouter>,
+    );
+
+    const transcriptEl = await waitFor(() => {
+      const el = document.querySelector(
+        '#results-analysis > div.sheet > div.topics.topics-carousel > article > details > div > div:nth-child(1) > p',
+      );
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+
+    fireEvent.click(transcriptEl);
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('Reel transcript 1');
+      expect(execCommand).toHaveBeenCalledWith('copy');
+      expect(transcriptEl).toHaveClass('copied');
+    });
+  });
+
+  test('uses synchronous execCommand copy first on iOS mobile', async () => {
+    const originalUserAgent = navigator.userAgent;
+    Object.defineProperty(navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)',
+      configurable: true,
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    Object.defineProperty(window, 'isSecureContext', {
+      value: true,
+      configurable: true,
+    });
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommand,
+      configurable: true,
+    });
+    setupMockFetch({ job_reel_1: savedReelJobFixture });
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/?tab=analyzer&job_id=job_reel_1']}>
+          <Home />
+        </MemoryRouter>,
+      );
+
+      const transcriptEl = await waitFor(() => {
+        const el = document.querySelector(
+          '#results-analysis > div.sheet > div.topics.topics-carousel > article > details > div > div:nth-child(1) > p',
+        );
+        expect(el).not.toBeNull();
+        return el as HTMLElement;
+      });
+
+      fireEvent.click(transcriptEl);
+
+      expect(execCommand).toHaveBeenCalledWith('copy');
+      expect(writeText).not.toHaveBeenCalled();
+
+      await waitFor(() => {
+        expect(transcriptEl).toHaveClass('copied');
+        expect(document.querySelector('ion-toast[message="✓ Đã chép"]')).not.toBeNull();
+      });
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', {
+        value: originalUserAgent,
+        configurable: true,
+      });
+    }
+  });
+
   test('renders keyword search job with 3 expanded queries, creators, and save actions', async () => {
     const keywordJobFixture = {
       id: 'job_kw_1',
