@@ -19,8 +19,12 @@ import openpyxl
 
 from tools.facebook_agent.dm_crawl.crawler import canonicalize_reel_url
 from tools.loop.viral_analyzer.platforms import (
+    FACEBOOK_RESERVED_SEGMENTS,
+    INSTAGRAM_RESERVED_SEGMENTS,
+    YOUTUBE_RESERVED_SEGMENTS,
     detect_platform,
     facebook_handle,
+    is_reel_url,
     social_handle,
 )
 
@@ -75,6 +79,66 @@ def is_social_url(value: str) -> bool:
 
 def clean_name(value: str) -> str:
     return re.sub(r"\s+", " ", value).strip()
+
+
+def _validate_profile_target(handle: str, canonical: str) -> None:
+    """Reject unresolved shortlinks, single-video links, and non-profile URLs across platforms."""
+    lower_canon = (canonical or "").strip().lower()
+    if not lower_canon.startswith(("http://", "https://")):
+        raise ValueError("Link không hợp lệ. Vui lòng nhập URL đầy đủ bắt đầu bằng https://...")
+
+    platform = detect_platform(canonical)
+    if platform not in {"facebook", "youtube", "tiktok", "instagram"}:
+        raise ValueError(
+            "Link không thuộc nền tảng hỗ trợ (Facebook, TikTok, Instagram, YouTube) "
+            "hoặc không thể giải mã link rút gọn. Vui lòng dán link kênh/trang chính thức."
+        )
+
+    if is_reel_url(canonical):
+        raise ValueError(
+            "Đây là link video/reel đơn lẻ, không phải link kênh/trang. "
+            "Vui lòng dán link trang cá nhân hoặc kênh chính thức."
+        )
+
+    lower_handle = (handle or "").strip().lower()
+    if platform == "facebook":
+        if not lower_handle or lower_handle in FACEBOOK_RESERVED_SEGMENTS or lower_handle in {
+            "unknown", "facebook.com", "www.facebook.com", "m.facebook.com", "fb.com",
+        }:
+            if lower_handle == "share":
+                raise ValueError(
+                    "Không thể giải mã link chia sẻ Facebook (facebook.com/share/...). "
+                    "Vui lòng mở link trên trình duyệt và dán link trang chính thức (ví dụ: facebook.com/<tên-trang> hoặc profile.php?id=...)."
+                )
+            raise ValueError(
+                f"Link Facebook không phải trang/hồ sơ hợp lệ (/{handle}). "
+                "Vui lòng dùng link trang chính thức (ví dụ: facebook.com/<tên-trang> hoặc profile.php?id=...)."
+            )
+    elif platform == "tiktok":
+        if "/@" not in lower_canon or not lower_handle or lower_handle in {"tiktok", "t", "share"}:
+            raise ValueError(
+                "Không thể xác định kênh TikTok từ link này (link rút gọn không giải mã được hoặc không phải trang hồ sơ). "
+                "Vui lòng dán link dạng tiktok.com/@<tên-kênh>."
+            )
+    elif platform == "instagram":
+        if not lower_handle or lower_handle in INSTAGRAM_RESERVED_SEGMENTS or lower_handle in {
+            "instagram", "instagram.com", "www.instagram.com", "instagr.am",
+        }:
+            raise ValueError(
+                "Không thể xác định trang Instagram từ link này (link rút gọn/chia sẻ không giải mã được hoặc không phải trang hồ sơ). "
+                "Vui lòng dán link dạng instagram.com/<tên-kênh>/."
+            )
+    elif platform == "youtube":
+        if (
+            not lower_handle
+            or lower_handle in YOUTUBE_RESERVED_SEGMENTS
+            or lower_handle in {"youtube", "youtube.com", "www.youtube.com", "youtu.be"}
+            or not any(seg in lower_canon for seg in ("/@", "/channel/", "/c/", "/user/"))
+        ):
+            raise ValueError(
+                "Link YouTube không phải trang kênh hợp lệ. "
+                "Vui lòng dán link dạng youtube.com/@<tên-kênh> hoặc youtube.com/channel/<ID>."
+            )
 
 
 def _normalize_target(url: str, name: str = "", category: str = "") -> Dict[str, Any]:
@@ -403,6 +467,7 @@ class SocialProfileStore:
                     if not url:
                         continue
                     handle, canonical = social_handle(url)
+                    _validate_profile_target(handle, canonical)
                     t_name = clean_name(target.get("name") or handle)
                     conn.execute(
                         "INSERT INTO profiles (user_id, topic_slug, name, url, handle, created_at) VALUES (%s, %s, %s, %s, %s, %s) "
@@ -416,6 +481,7 @@ class SocialProfileStore:
     ) -> Dict[str, Any]:
         slug = slugify(topic_name_or_slug)
         handle, canonical = social_handle(url)
+        _validate_profile_target(handle, canonical)
         channel_name = clean_name(name or handle)
         now = now_iso()
         from tools.app.backend.db import tx

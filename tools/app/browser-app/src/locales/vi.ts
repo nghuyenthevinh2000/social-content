@@ -246,6 +246,7 @@ export const vi = {
     addChannelAria: (name: string): string => `Thêm kênh vào ${name}`,
     addChannelBtn: '+ Thêm',
     addChannelSuccess: (topic: string): string => `Đã thêm kênh vào "${topic}".`,
+    linkErrorTitle: 'Không thể thêm link kênh',
     addCreatorSuccess: (name: string, topic: string): string => `Đã thêm kênh "${name}" vào "${topic}".`,
     savedChannelsTopic: 'Kênh đã lưu',
     newTopicPlaceholder: 'Tên chủ đề mới',

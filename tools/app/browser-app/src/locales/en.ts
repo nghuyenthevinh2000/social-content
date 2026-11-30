@@ -243,6 +243,7 @@ export const en: LocaleMessages = {
     addChannelAria: (name: string) => `Add channel to ${name}`,
     addChannelBtn: '+ Add',
     addChannelSuccess: (topic: string) => `Added channel to "${topic}".`,
+    linkErrorTitle: 'Unable to add channel link',
     addCreatorSuccess: (name: string, topic: string) => `Added "${name}" to "${topic}".`,
     savedChannelsTopic: 'Saved channels',
     newTopicPlaceholder: 'New topic name',

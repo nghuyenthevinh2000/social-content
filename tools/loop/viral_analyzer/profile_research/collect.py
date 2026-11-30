@@ -74,6 +74,7 @@ def fetch_target_reels(
     ctx: Optional[runtime.EngineContext] = None,
     prefetched_cache: Optional[Dict[str, Tuple[List[Dict[str, Any]], str, str]]] = None,
     pending_cache_writes: Optional[List[Tuple[str, List[Dict[str, Any]], str, str, Optional[float]]]] = None,
+    not_found_collector: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
     """Fetch profile reels/videos via single-flight Glasser ScrapeCreators or centralized cache."""
     eng_ctx = ctx or runtime.default_context()
@@ -108,6 +109,8 @@ def fetch_target_reels(
             from tools.app.backend.telemetry import cost_control
 
             reels, _status, src_label = cached
+            if _status == "not_found" and not_found_collector is not None:
+                not_found_collector.append(handle)
             cost_control.record_cost_event(
                 provider=provider,
                 endpoint=endpoint,
@@ -162,6 +165,8 @@ def fetch_target_reels(
                     if isinstance(r, dict):
                         r["_source"] = "glasser"
                 if status == "not_found":
+                    if not_found_collector is not None:
+                        not_found_collector.append(handle)
                     status_msg = f"    [api] Kênh {handle} không tồn tại hoặc không có reels (not_found)."
                     print(status_msg)
                     if progress_cb:

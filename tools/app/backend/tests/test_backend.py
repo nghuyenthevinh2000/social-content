@@ -1913,6 +1913,84 @@ class BackendTests(unittest.TestCase):
             self.assertEqual(snap["sheets"][0]["reels"], 1)
             self.assertEqual(snap["sheets"][0]["topics"][0]["platform"], "youtube")
 
+    def test_facebook_share_resolution_validation_and_not_found_notice(self):
+        from tools.app.backend.profiles import SocialProfileStore
+        from tools.loop.viral_analyzer import platforms
+        from tools.loop.viral_analyzer.profile_research.pipeline import run_profile_research
+
+        # 1. Share URL resolves to official page via resolve_short_url
+        with mock.patch.object(
+            platforms,
+            "resolve_short_url",
+            return_value="https://www.facebook.com/OfficialPage/?mibextid=wwXIfr",
+        ):
+            self.assertEqual(
+                platforms.facebook_handle("https://www.facebook.com/share/1AbCdEf/?mibextid=wwXIfr"),
+                ("OfficialPage", "https://www.facebook.com/OfficialPage"),
+            )
+
+        # 2. /people/ and /pg/ URLs normalize cleanly
+        self.assertEqual(
+            platforms.facebook_handle("https://www.facebook.com/people/Some-Name/100084795256037/"),
+            ("profile_100084795256037", "https://www.facebook.com/profile.php?id=100084795256037"),
+        )
+        self.assertEqual(
+            platforms.facebook_handle("https://www.facebook.com/pg/SomePage/posts/"),
+            ("SomePage", "https://www.facebook.com/SomePage"),
+        )
+
+        # 3. Unresolved share URL is not truncated to /share, and add_profile rejects non-profile URLs
+        unresolved = "https://www.facebook.com/share/1AbCdEf/"
+        with mock.patch.object(platforms, "resolve_short_url", return_value=unresolved):
+            h, canon = platforms.facebook_handle(unresolved)
+            self.assertEqual(h, "share")
+            self.assertEqual(canon, unresolved)
+
+            store = SocialProfileStore.__new__(SocialProfileStore)
+            with self.assertRaises(ValueError):
+                store.add_profile("Sở thích", unresolved, "Test", user_id="u_test")
+            with self.assertRaises(ValueError):
+                store.add_profile("Sở thích", "https://www.facebook.com/groups/12345/", "Test", user_id="u_test")
+
+        # 4. not_found channels are surfaced in run_profile_research notice
+        with tempfile.TemporaryDirectory() as tmpdir:
+            res = run_profile_research(
+                targets=[{"url": "https://www.facebook.com/badpage", "handle": "badpage"}],
+                run_dir=Path(tmpdir),
+                options={"window_hours": 48},
+                pipeline_fn=lambda *a, **kw: {
+                    "all_reels": [],
+                    "metadata": {"pool_distribution": {}},
+                    "source_breakdown": {"glasser_api": [], "cache": [], "empty": ["badpage"], "not_found": ["badpage"]},
+                    "errors": [],
+                },
+            )
+            self.assertIn("badpage", res["notice"])
+            self.assertIn("Không tìm thấy reel mới nào trong 48 giờ qua", res["notice"])
+
+        # 5. Cross-platform shortlink resolution and post-resolution validation
+        with mock.patch.object(platforms, "resolve_short_url", return_value="https://www.tiktok.com/@ttcreator"):
+            self.assertEqual(
+                platforms.social_handle("https://vt.tiktok.com/ZSr123/"),
+                ("ttcreator", "https://www.tiktok.com/@ttcreator"),
+            )
+        with mock.patch.object(platforms, "resolve_short_url", return_value="https://www.instagram.com/igcreator/"):
+            self.assertEqual(
+                platforms.social_handle("https://www.instagram.com/share/BA123/"),
+                ("igcreator", "https://www.instagram.com/igcreator/"),
+            )
+
+        store = SocialProfileStore.__new__(SocialProfileStore)
+        with mock.patch.object(platforms, "resolve_short_url", side_effect=lambda u: u):
+            for bad_url in (
+                "https://vt.tiktok.com/ZSr123/",
+                "https://www.instagram.com/share/BA123/",
+                "https://youtu.be/abc123def45",
+                "https://bit.ly/xyz",
+            ):
+                with self.assertRaises(ValueError, msg=bad_url):
+                    store.add_profile("Sở thích", bad_url, "Test", user_id="u_test")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -237,11 +237,12 @@ def run_analyzer_pipeline(
 
     pending_cache_writes: List[Tuple[str, List[Dict[str, Any]], str, str, Optional[float]]] = []
 
-    def _crawl_target(idx: int, target: Dict[str, Any]) -> Tuple[str, Optional[str], List[Dict[str, Any]], List[GlasserError]]:
+    def _crawl_target(idx: int, target: Dict[str, Any]) -> Tuple[str, Optional[str], List[Dict[str, Any]], List[GlasserError], bool]:
         handle = target.get("handle", "unknown")
         print(f"[{idx}/{total_targets}] Querying {handle}...")
         progress_cb and progress_cb(f"[{idx}/{total_targets}] Querying {handle}...")
         local_errors: List[GlasserError] = []
+        not_found_handles: List[str] = []
         raw_items = fetch_target_reels(
             target,
             config,
@@ -252,14 +253,15 @@ def run_analyzer_pipeline(
             ctx=eng_ctx,
             prefetched_cache=prefetched_cache,
             pending_cache_writes=pending_cache_writes,
+            not_found_collector=not_found_handles,
         )
         target_source, target_reels = _filter_target_reels(target, raw_items)
         source_label = "Glasser API" if target_source == "glasser" else ("Cache" if target_source else "Không có reel")
         print(f"    -> Extracted {len(target_reels)} reels in 48h window ({source_label}).")
         progress_cb and progress_cb(f"    -> {handle}: {len(target_reels)} reel(s) trong 48h ({source_label}).")
-        return handle, target_source, target_reels, local_errors
+        return handle, target_source, target_reels, local_errors, bool(not_found_handles)
 
-    crawled_by_idx: Dict[int, Tuple[str, Optional[str], List[Dict[str, Any]], List[GlasserError]]] = {}
+    crawled_by_idx: Dict[int, Tuple[str, Optional[str], List[Dict[str, Any]], List[GlasserError], bool]] = {}
     uncached_targets: List[Tuple[int, Dict[str, Any]]] = []
 
     with profiling.span("profile", "crawl_targets"):
@@ -288,7 +290,7 @@ def run_analyzer_pipeline(
                 target_source, target_reels = _filter_target_reels(target, raw_items)
                 print(f"    -> Extracted {len(target_reels)} reels in 48h window (Cache).")
                 progress_cb and progress_cb(f"    -> {handle}: {len(target_reels)} reel(s) trong 48h (Cache).")
-                crawled_by_idx[idx] = (handle, target_source, target_reels, [])
+                crawled_by_idx[idx] = (handle, target_source, target_reels, [], _status == "not_found")
             else:
                 uncached_targets.append((idx, target))
 
@@ -317,9 +319,12 @@ def run_analyzer_pipeline(
     profiles_from_api: List[str] = []
     profiles_from_cache: List[str] = []
     profiles_empty: List[str] = []
+    profiles_not_found: List[str] = []
 
-    for handle, target_source, target_reels, local_errors in crawled:
+    for handle, target_source, target_reels, local_errors, is_not_found in crawled:
         glasser_errors.extend(local_errors)
+        if is_not_found:
+            profiles_not_found.append(handle)
         if target_source == "glasser":
             profiles_from_api.append(handle)
         elif target_source is not None:
@@ -387,6 +392,7 @@ def run_analyzer_pipeline(
                 "glasser_api": profiles_from_api,
                 "cache": profiles_from_cache,
                 "empty": profiles_empty,
+                "not_found": profiles_not_found,
             },
         },
         "errors": [e.to_dict() if hasattr(e, "to_dict") else str(e) for e in glasser_errors],
@@ -394,6 +400,7 @@ def run_analyzer_pipeline(
             "glasser_api": profiles_from_api,
             "cache": profiles_from_cache,
             "empty": profiles_empty,
+            "not_found": profiles_not_found,
         },
         "pools": by_pools,
         "all_reels": extracted_reels,
@@ -505,7 +512,14 @@ def run_profile_research(
             error = critical.message
             _log(f"[Cảnh báo API] {notice}")
         else:
-            notice = f"Không tìm thấy reel mới nào trong {window_hours} giờ qua. Vui lòng cập nhật thêm danh sách kênh."
+            not_found_handles = source_breakdown.get("not_found") or []
+            if not_found_handles:
+                notice = (
+                    f"Không tìm thấy reel mới nào trong {window_hours} giờ qua. "
+                    f"Kênh không tồn tại hoặc link không hợp lệ: {', '.join(not_found_handles)}."
+                )
+            else:
+                notice = f"Không tìm thấy reel mới nào trong {window_hours} giờ qua. Vui lòng cập nhật thêm danh sách kênh."
             _log(notice)
 
     return {

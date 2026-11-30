@@ -309,6 +309,7 @@ const Home: React.FC = () => {
   const [sheetUrl, setSheetUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [linkErrorPopup, setLinkErrorPopup] = useState<string | null>(null);
   const [inlineUrls, setInlineUrls] = useState<Record<string, string>>({});
   const [newTopic, setNewTopic] = useState({ name: '', url: '' });
   const [newReelTopic, setNewReelTopic] = useState('reels từ facebook');
@@ -861,7 +862,13 @@ const Home: React.FC = () => {
   }
 
   // Every library mutation goes through here; the server returns the full, normalized topic list.
-  async function library(path: string, body?: BodyInit, headers?: HeadersInit, success?: string) {
+  async function library(
+    path: string,
+    body?: BodyInit,
+    headers?: HeadersInit,
+    success?: string,
+    options?: { popupOnError?: boolean },
+  ) {
     if (!user) {
       setShowAuthModal(true);
       return false;
@@ -874,7 +881,12 @@ const Home: React.FC = () => {
       if (success) setNotice({ type: 'success', text: success });
       return true;
     } catch (err) {
-      setNotice({ type: 'error', text: errorText(err) });
+      const msg = errorText(err);
+      if (options?.popupOnError) {
+        setLinkErrorPopup(msg);
+      } else {
+        setNotice({ type: 'error', text: msg });
+      }
       return false;
     } finally {
       setBusy(false);
@@ -888,8 +900,8 @@ const Home: React.FC = () => {
       body: JSON.stringify({ topic }),
     });
 
-  const postJson = (path: string, payload: object, success?: string) =>
-    library(path, JSON.stringify(payload), { 'Content-Type': 'application/json' }, success);
+  const postJson = (path: string, payload: object, success?: string, options?: { popupOnError?: boolean }) =>
+    library(path, JSON.stringify(payload), { 'Content-Type': 'application/json' }, success, options);
 
   useEffect(() => {
     if (!authReady || !user) return;
@@ -1101,7 +1113,7 @@ const Home: React.FC = () => {
       setShowAuthModal(true);
       return false;
     }
-    return postJson('/api/sources/topics', { topic, url }, t.library.addChannelSuccess(topic));
+    return postJson('/api/sources/topics', { topic, url }, t.library.addChannelSuccess(topic), { popupOnError: true });
   }
 
   async function handleAddCreator(creator: { name: string; url: string; platform?: string }) {
@@ -1114,6 +1126,7 @@ const Home: React.FC = () => {
       '/api/sources/topics',
       { topic: topicName, url: creator.url, channel_name: creator.name },
       t.library.addCreatorSuccess(creator.name, topicName),
+      { popupOnError: true },
     );
   }
 
@@ -2012,6 +2025,39 @@ const Home: React.FC = () => {
               >
                 {t.library.openMessenger}
               </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {linkErrorPopup && (
+        <div className="payment-backdrop" onClick={() => setLinkErrorPopup(null)}>
+          <div
+            className="payment-sheet"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="link-error-popup-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="payment-sheet-head">
+              <div className="payment-sheet-title">
+                <span className="payment-cart-icon">⚠️</span>
+                <h3 id="link-error-popup-title">{t.library.linkErrorTitle}</h3>
+              </div>
+              <button
+                type="button"
+                className="payment-close-btn"
+                aria-label={t.common.close}
+                onClick={() => setLinkErrorPopup(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <p className="muted payment-subtext">{linkErrorPopup}</p>
+            <div className="payment-sheet-buttons">
+              <button type="button" className="primary" onClick={() => setLinkErrorPopup(null)}>
+                {t.common.close}
+              </button>
             </div>
           </div>
         </div>

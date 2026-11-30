@@ -6,12 +6,41 @@ from dataclasses import dataclass
 import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 import urllib.error
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse
 import urllib.request
 
 from tools.loop.viral_analyzer import normalize
 
 SUPPORTED_PLATFORMS = ("facebook", "youtube", "tiktok", "instagram")
+
+FACEBOOK_RESERVED_SEGMENTS = frozenset({
+    "share", "shares", "sharer", "sharer.php",
+    "reel", "reels", "watch", "video", "videos",
+    "groups", "events", "marketplace", "stories",
+    "photo", "photos", "posts", "permalink.php",
+    "login", "login.php", "help", "settings", "ads",
+    "pages", "people", "pg", "hashtag", "search",
+})
+
+INSTAGRAM_RESERVED_SEGMENTS = frozenset({
+    "reel", "reels", "p", "tv", "stories", "share", "explore", "accounts",
+})
+
+YOUTUBE_RESERVED_SEGMENTS = frozenset({
+    "watch", "shorts", "playlist", "feed", "results", "hashtag", "live", "redirect",
+})
+
+_SHORT_REDIRECT_MARKERS = (
+    "facebook.com/share/",
+    "fb.com/share/",
+    "fb.watch/",
+    "vm.tiktok.com/",
+    "vt.tiktok.com/",
+    "tiktok.com/t/",
+    "instagram.com/share/",
+    "instagr.am/",
+    "google.com/goto",
+)
 
 
 @dataclass(frozen=True)
@@ -64,6 +93,9 @@ def get_platform(name: str) -> Optional[PlatformSpec]:
 
 def facebook_handle(url: str) -> Tuple[str, str]:
     """Return (handle, canonical_url) from a Facebook profile/reel/page URL."""
+    lowered = url.lower()
+    if "facebook.com/share/" in lowered or "fb.com/share/" in lowered:
+        url = resolve_short_url(url)
     parsed = urlparse(url)
     query = parse_qs(parsed.query)
     if "profile.php" in parsed.path and query.get("id"):
@@ -71,6 +103,15 @@ def facebook_handle(url: str) -> Tuple[str, str]:
         return f"profile_{profile_id}", f"https://www.facebook.com/profile.php?id={profile_id}"
     parts = [part for part in parsed.path.split("/") if part]
     if parts:
+        first_lower = parts[0].lower()
+        if first_lower == "people" and len(parts) >= 3 and parts[2].isdigit():
+            return f"profile_{parts[2]}", f"https://www.facebook.com/profile.php?id={parts[2]}"
+        if first_lower == "pg" and len(parts) >= 2:
+            return parts[1], f"https://www.facebook.com/{parts[1]}"
+        if first_lower == "pages" and len(parts) >= 3 and parts[-1].isdigit():
+            return f"profile_{parts[-1]}", f"https://www.facebook.com/profile.php?id={parts[-1]}"
+        if first_lower in FACEBOOK_RESERVED_SEGMENTS:
+            return first_lower, url
         handle = parts[0]
         return handle, f"https://www.facebook.com/{handle}"
     return parsed.netloc or "unknown", url
@@ -88,6 +129,8 @@ def _youtube_handle(url: str) -> Tuple[str, str]:
 
 
 def _tiktok_handle(url: str) -> Tuple[str, str]:
+    if _is_short_redirect_url(url):
+        url = resolve_short_url(url)
     parsed = urlparse(url)
     parts = [part for part in parsed.path.split("/") if part]
     if parts and parts[0].startswith("@"):
@@ -97,9 +140,11 @@ def _tiktok_handle(url: str) -> Tuple[str, str]:
 
 
 def _instagram_handle(url: str) -> Tuple[str, str]:
+    if _is_short_redirect_url(url):
+        url = resolve_short_url(url)
     parsed = urlparse(url)
     parts = [part for part in parsed.path.split("/") if part]
-    if parts and parts[0] not in {"reel", "reels", "p", "tv", "stories"}:
+    if parts and parts[0].lower() not in INSTAGRAM_RESERVED_SEGMENTS:
         handle = parts[0].lstrip("@")
         return handle, f"https://www.instagram.com/{handle}/"
     return (parts[0] if parts else parsed.netloc or "instagram"), url
@@ -128,31 +173,47 @@ def social_handle(url: str) -> Tuple[str, str]:
     return (parts[0] if parts else parsed.netloc or platform), cleaned
 
 
+def _is_short_redirect_url(url: str) -> bool:
+    lowered = url.lower()
+    return any(x in lowered for x in _SHORT_REDIRECT_MARKERS)
+
+
 def resolve_short_url(url: str, timeout: float = 3.0) -> str:
     """Resolve short/redirect URLs (fb.watch, facebook.com/share/*, vm.tiktok.com, google.com/goto) to target URL."""
-    if not url or not any(x in url for x in ("facebook.com/share/", "fb.watch/", "tiktok.com/", "google.com/goto")):
+    if not url or not _is_short_redirect_url(url):
         return url
-    try:
-        req = urllib.request.Request(
-            url,
-            headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"},
-        )
 
-        class _NoRedirect(urllib.request.HTTPRedirectHandler):
-            def redirect_request(self, req, fp, code, msg, headers, newurl):
-                return None
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
 
-        opener = urllib.request.build_opener(_NoRedirect)
+    opener = urllib.request.build_opener(_NoRedirect)
+    current = url
+    for _ in range(3):
         try:
-            resp = opener.open(req, timeout=timeout)
-            loc = resp.headers.get("Location")
-        except urllib.error.HTTPError as exc:
-            loc = exc.headers.get("Location")
-        if loc:
-            return loc
-    except Exception:
-        pass
-    return url
+            req = urllib.request.Request(
+                current,
+                headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"},
+            )
+            try:
+                resp = opener.open(req, timeout=timeout)
+                loc = resp.headers.get("Location")
+            except urllib.error.HTTPError as exc:
+                loc = exc.headers.get("Location")
+            if not loc:
+                break
+            next_url = urljoin(current, loc)
+            parsed_next = urlparse(next_url)
+            if parsed_next.path.rstrip("/") in {"/login", "/login.php"}:
+                nxt = parse_qs(parsed_next.query).get("next")
+                if nxt and nxt[0]:
+                    next_url = urljoin(current, nxt[0])
+            current = next_url
+            if not _is_short_redirect_url(current):
+                break
+        except Exception:
+            break
+    return current
 
 
 def canonicalize_reel_url(
@@ -323,7 +384,7 @@ register_platform(PlatformSpec(
 
 register_platform(PlatformSpec(
     name="instagram",
-    domains=("instagram.com",),
+    domains=("instagram.com", "instagr.am"),
     reel_patterns=(
         re.compile(r"https?://(?:www\.)?instagram\.com/(?:[a-zA-Z0-9_.-]+/)?reels?/([a-zA-Z0-9_-]+)", re.I),
         re.compile(r"https?://(?:www\.)?instagram\.com/(?:[a-zA-Z0-9_.-]+/)?(?:p|tv)/([a-zA-Z0-9_-]+)", re.I),
