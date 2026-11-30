@@ -1,16 +1,16 @@
 COMPOSE ?= ../../local/deployment-service/docker-compose.yml
 APP_DIR := browser-app
 
-.PHONY: all redeploy frontend backend dm status
+.PHONY: all redeploy frontend app dm status
 
 all: redeploy
 
-redeploy: backend dm frontend status
+redeploy: frontend app dm status
 
-backend:
-	docker compose -f $(COMPOSE) up -d --build backend
+app: frontend
+	docker compose -f $(COMPOSE) up -d --build --remove-orphans app
 
-dm: backend
+dm: app
 	docker compose -f $(COMPOSE) up -d --no-deps --force-recreate dm-service
 
 frontend:
@@ -21,5 +21,5 @@ frontend:
 
 status:
 	docker compose -f $(COMPOSE) ps
-	@curl -sf http://127.0.0.1:8765/api/health >/dev/null && echo "backend: ok" || echo "backend: down"
-	@curl -sf http://127.0.0.1:8100/ >/dev/null && echo "frontend: ok" || echo "frontend: down"
+	@curl -sf http://127.0.0.1:8765/api/health >/dev/null && echo "app (web+api :8765): ok" || echo "app (web+api :8765): down"
+	@curl -sf http://127.0.0.1:8100/ >/dev/null && echo "vite-dev (:8100): ok" || echo "vite-dev (:8100): down"

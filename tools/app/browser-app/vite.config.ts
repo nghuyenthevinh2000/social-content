@@ -39,11 +39,34 @@ export default defineConfig(({ mode }) => {
       __APP_COMMIT__: JSON.stringify(commit),
       __APP_CHANGELOG__: JSON.stringify(changelog),
     },
-    plugins: [react(), legacy()],
+    plugins: [
+      react(),
+      legacy(),
+      {
+        name: 'clear-cache-endpoint',
+        configureServer(server) {
+          server.middlewares.use('/__clear-cache', (req, res) => {
+            res.setHeader('Clear-Site-Data', '"cache"');
+            res.setHeader('Cache-Control', 'no-store');
+            if (req.headers.accept?.includes('text/html')) {
+              res.statusCode = 302;
+              res.setHeader('Location', `/?_cb=${Date.now()}`);
+              res.end();
+              return;
+            }
+            res.statusCode = 204;
+            res.end();
+          });
+        },
+      },
+    ],
     server: {
       host: '0.0.0.0',
       port: 8100,
       allowedHosts: true,
+      headers: {
+        'Cache-Control': 'no-store',
+      },
       proxy: {
         ...(firebaseAuthDomain
           ? {

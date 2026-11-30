@@ -25,7 +25,6 @@ function commonSections(topic: Topic, m: LocaleMessages['analysis']): AnalysisSe
           transcript={topic.transcript}
           noTranscriptText={m.noTranscript}
           labelText={m.transcriptLabel}
-          copyText={m.copyTranscript}
           copiedText={m.copiedBtn}
         />
       ),

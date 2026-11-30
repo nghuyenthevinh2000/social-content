@@ -8,8 +8,8 @@ Library (Topics, Imports, DM Reels) -> Analyzer (P1-P5, Transcripts, Prompts) ->
 
 | Layer | Role | Stack |
 |---|---|---|
-| [`backend/`](./backend/) | API server, job queues, research engine, video generation, DM sync | Python 3.12+, ThreadingHTTPServer, PostgreSQL/SQLite, S3 blobs, Docker |
-| [`browser-app/`](./browser-app/) | Mobile-first web and hybrid app (4 tabs: Library, Analyzer, Video, Profile) | Ionic React, TypeScript, Vite, Capacitor, Firebase Auth |
+| [`backend/`](./backend/) | Combined web+API server (`aibrand-app` on `:8765` serves `browser-app/dist` + `/api/*`), job queues, research engine, video generation, DM sync | Python 3.12+, ThreadingHTTPServer, PostgreSQL/SQLite, S3 blobs, Docker |
+| [`browser-app/`](./browser-app/) | Mobile-first web and hybrid app (4 tabs: Library, Analyzer, Video, Profile; `:8100` is local HMR dev only) | Ionic React, TypeScript, Vite, Capacitor, Firebase Auth |
 | [`adr/`](./adr/) | Architecture Decision Records | Markdown |
 
 ## Features

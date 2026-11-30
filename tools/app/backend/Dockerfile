@@ -1,8 +1,8 @@
-# Viral research backend (API + worker).
+# Combined AIBrand web+API server (serves browser-app/dist + /api/*, plus worker).
 # Build from the repo root, since the backend imports tools.loop:
-#   docker build -f tools/app/backend/Dockerfile -t aibrand-backend .
+#   docker build -f tools/app/backend/Dockerfile -t aibrand-app .
 #   docker run -p 8765:8765 --env-file tools/app/backend/.env \
-#     -e GLASSER_API_KEY=... -e ANTHROPIC_API_KEY=... aibrand-backend
+#     -e GLASSER_API_KEY=... -e ANTHROPIC_API_KEY=... aibrand-app
 FROM python:3.12-slim-bookworm
 
 # Node for the glasser CLI and the ACP harness CLIs (opencode, npx adapters).

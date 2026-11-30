@@ -395,6 +395,21 @@ const Home: React.FC = () => {
     }
   };
 
+  const handleClearCache = async () => {
+    await fetch('/__clear-cache', { cache: 'no-store' }).catch(() => {});
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set('_cb', String(Date.now()));
+    window.location.replace(url.toString());
+  };
+
   // Firebase Auth
   const [user, setUser] = useState<User | null>(auth.currentUser);
   const [authReady, setAuthReady] = useState(false);
@@ -1415,6 +1430,11 @@ const Home: React.FC = () => {
                     <ul style={{ margin: 0, paddingLeft: 'var(--space-5)' }}>
                       <li>Christine Erispe</li>
                     </ul>
+                  </div>
+                  <div>
+                    <button type="button" className="ghost small" onClick={handleClearCache}>
+                      {t.profile.clearCacheBtn}
+                    </button>
                   </div>
                 </div>
               </details>

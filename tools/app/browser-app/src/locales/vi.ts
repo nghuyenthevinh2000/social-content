@@ -98,6 +98,7 @@ export const vi = {
     contributorsTitle: 'Đóng góp',
     contributorsDesc: 'Cảm ơn những người đã đóng góp cùng xây dựng ứng dụng này.',
     versionLabel: (version: string, commit: string): string => `Phiên bản v${version} (${commit})`,
+    clearCacheBtn: 'Xóa cache & tải lại',
   },
   brand: {
     saveError: 'Không thể lưu thông tin nhân hiệu',
@@ -388,7 +389,6 @@ export const vi = {
     transcriptAndViralSummary: '💡 Transcript nội dung & Phân tích viral',
     copyBtnTitle: 'Sao chép kịch bản và mở tab Tạo Video',
     copiedBtn: '✓ Đã chép',
-    copyTranscript: 'Sao chép',
     copyForAI: 'Copy AI Prompt',
     copyEditTitle: 'Sao chép phong cách edit và mở tab Chỉnh sửa Video',
     copiedEditBtn: '✓ Đã chọn Edit',

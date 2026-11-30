@@ -99,6 +99,7 @@ export const en: LocaleMessages = {
     contributorsTitle: 'Contributors',
     contributorsDesc: 'Thank you to the people who contributed to this app.',
     versionLabel: (version: string, commit: string) => `Version v${version} (${commit})`,
+    clearCacheBtn: 'Clear cache & reload',
   },
   brand: {
     saveError: 'Unable to save brand profile',
@@ -385,7 +386,6 @@ export const en: LocaleMessages = {
     transcriptAndViralSummary: '💡 Transcript & Viral Analysis',
     copyBtnTitle: 'Copy script and open Create Video tab',
     copiedBtn: '✓ Copied',
-    copyTranscript: 'Copy',
     copyForAI: 'Copy AI Prompt',
     copyEditTitle: 'Copy edit style and open Video Edit tab',
     copiedEditBtn: '✓ Edit Copied',

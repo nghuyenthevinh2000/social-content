@@ -496,7 +496,6 @@ describe('Analysis results rendering', () => {
 
       await waitFor(() => {
         expect(transcriptEl).toHaveClass('copied');
-        expect(document.querySelector('ion-toast[message="✓ Đã chép"]')).not.toBeNull();
       });
     } finally {
       Object.defineProperty(navigator, 'userAgent', {

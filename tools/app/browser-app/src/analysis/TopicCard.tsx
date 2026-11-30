@@ -1,4 +1,3 @@
-import { IonToast } from '@ionic/react';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { useLocale } from '../locales';
@@ -23,9 +22,8 @@ export const TranscriptBody: React.FC<{
   transcript?: string;
   noTranscriptText: string;
   labelText: string;
-  copyText: string;
   copiedText: string;
-}> = ({ transcript, noTranscriptText, labelText, copyText, copiedText }) => {
+}> = ({ transcript, noTranscriptText, labelText, copiedText }) => {
   const [copied, setCopied] = useState(false);
   const pRef = useRef<HTMLParagraphElement>(null);
   const timerRef = useRef<number | null>(null);
@@ -56,32 +54,14 @@ export const TranscriptBody: React.FC<{
   };
 
   return (
-    <>
-      <p
-        ref={pRef}
-        className={`transcript-text copyable ${copied ? 'copied' : ''}`}
-        title={copied ? copiedText : labelText}
-        data-copied-label={copied ? copiedText : undefined}
-        onClick={handleCopy}
-      >
-        {transcript}
-      </p>
-      <button
-        type="button"
-        className={`copy-topic-btn transcript-copy-btn ${copied ? 'copied' : ''}`}
-        onClick={handleCopy}
-      >
-        {copied ? copiedText : copyText}
-      </button>
-      <IonToast
-        isOpen={copied}
-        message={copiedText}
-        color="success"
-        duration={2000}
-        position="top"
-        onDidDismiss={() => setCopied(false)}
-      />
-    </>
+    <p
+      ref={pRef}
+      className={`transcript-text copyable ${copied ? 'copied' : ''}`}
+      title={copied ? copiedText : labelText}
+      onClick={handleCopy}
+    >
+      {transcript}
+    </p>
   );
 };
 

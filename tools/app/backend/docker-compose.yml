@@ -58,11 +58,12 @@ services:
         aws --endpoint-url http://rustfs:9000 s3 mb s3://test-$${BLOB_BUCKET:-aibrand} || true
     restart: "no"
 
-  backend:
+  app:
     build:
       context: ../../../
       dockerfile: tools/app/backend/Dockerfile
-    container_name: aibrand-backend
+    image: aibrand-app:latest
+    container_name: aibrand-app
     restart: unless-stopped
     ports:
       - "${PORT:-8765}:8765"
@@ -126,12 +127,14 @@ services:
       start_period: 15s
 
   dm-service:
-    image: backend-backend:latest
+    image: aibrand-app:latest
     container_name: aibrand-dm-service
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
+      app:
+        condition: service_started
     env_file:
       - path: .env
         required: false
