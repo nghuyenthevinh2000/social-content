@@ -51,6 +51,7 @@ from tools.app.backend.errors import handle_acp_error  # noqa: E402
 from tools.app.backend.handler import run_worker  # noqa: E402
 from tools.app.backend.media import MEDIA_STORE  # noqa: E402
 from tools.app.backend.credits import CREDIT_STORE, RATE_PER_SEC_MICRO, get_rate_per_sec_micro  # noqa: E402
+from tools.app.backend.video_engine.edit import extract_reference_url  # noqa: E402
 from tools.app.backend.video_engine.jobs import VIDEO_STORE, VIDEO_RUNNER  # noqa: E402
 from tools.app.backend.video_engine.templates import (  # noqa: E402
     TEMPLATE_STORE,
@@ -1114,8 +1115,9 @@ class Handler(BaseHTTPRequestHandler):
                     source_blob_key = f"videos/{user_id}/uploads/{uuid.uuid4().hex[:12]}.mp4"
                     blobs.put(source_blob_key, raw, content_type=content_type or "video/mp4")
 
+                reference_video_url = extract_reference_url(prompt, reference_video_url)
                 resolved_tpl = None
-                if template_id:
+                if template_id and not reference_video_url:
                     resolved_tpl = TEMPLATE_STORE.get_template(template_id, user_id=user_id)
                     if not resolved_tpl:
                         _json(self, 400, {"error": "Template không tồn tại hoặc không có quyền sử dụng."})
@@ -1247,8 +1249,11 @@ class Handler(BaseHTTPRequestHandler):
                 prompt = (body.get("prompt") or "").strip()
                 probe = body.get("probe")
                 template_id = (body.get("template_id") or "").strip() or None
+                reference_video_url = extract_reference_url(
+                    prompt, (body.get("reference_video_url") or "").strip() or None
+                )
                 resolved_tpl = None
-                if template_id:
+                if template_id and not reference_video_url:
                     resolved_tpl = TEMPLATE_STORE.get_template(template_id, user_id=user_id)
                     if not resolved_tpl:
                         _json(self, 400, {"error": "Template không tồn tại hoặc không có quyền sử dụng."})
@@ -1266,7 +1271,6 @@ class Handler(BaseHTTPRequestHandler):
                 audio_b64 = body.get("audio_b64") if isinstance(body.get("audio_b64"), str) else None
                 audio_format = (body.get("audio_format") or "wav").strip() or "wav"
                 transcript = body.get("transcript") if isinstance(body.get("transcript"), dict) else None
-                reference_video_url = (body.get("reference_video_url") or "").strip() or None
                 input_blob_key = f"videos/{user_id}/plans/{uuid.uuid4().hex[:12]}/input.json"
                 blobs.put(
                     input_blob_key,

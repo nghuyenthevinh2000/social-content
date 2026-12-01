@@ -1091,3 +1091,57 @@ def test_run_job_ignores_template_when_reference_video_url_is_set(monkeypatch, t
 
     assert captured["reference_video_url"] == "https://www.facebook.com/reel/1155836323705111"
     assert captured["template"] is None
+
+
+def test_run_job_ignores_template_when_reference_url_in_prompt(monkeypatch):
+    """A reference URL embedded in prompt must suppress template_id even if reference_video_url is None."""
+    from tools.app.backend.video_engine import jobs as jobs_mod
+
+    captured = {}
+
+    def fake_planner(**kwargs):
+        captured["template"] = kwargs.get("template")
+        return {"width": 720, "height": 1280, "fps": 24, "effects": []}
+
+    monkeypatch.setattr(jobs_mod.TEMPLATE_STORE, "get_template", lambda tid, user_id=None: {"id": tid, "config": {"name": "Wrong"}})
+    monkeypatch.setattr(jobs_mod.blobs, "get", lambda key: json.dumps({"probe": {"width": 720, "height": 1280}}).encode("utf-8"))
+    monkeypatch.setattr(jobs_mod.blobs, "put", lambda *a, **kw: None)
+
+    store = type(
+        "S",
+        (),
+        {
+            "mark_completed": lambda self, *a, **kw: None,
+            "mark_failed": lambda self, *a, **kw: None,
+            "claim_next_pending": lambda self, *a, **kw: None,
+        },
+    )()
+    runner = jobs_mod.VideoRunner(store=store, media_store=None, generator=None, editor=None, planner=fake_planner)
+    runner._run_job({
+        "id": "job_ref_prompt",
+        "user_id": "u1",
+        "prompt": "Copy edit style from (https://www.tiktok.com/@thanhpenthouse/video/7713894031499070728) and apply it.",
+        "job_type": "edit_plan",
+        "source_video_blob_key": "videos/u1/plans/p1/input.json",
+        "reference_video_url": None,
+        "template_id": "ban-tin-nhanh",
+    })
+
+    assert captured["template"] is None
+
+
+def test_build_prompt_omits_template_when_reference_url_set(tmp_path):
+    """build_video_edit_acp_prompt must not inject Selected style template when reference_video_url is present."""
+    from tools.app.backend.video_engine.edit import build_video_edit_acp_prompt
+
+    out = build_video_edit_acp_prompt(
+        source_video_path=None,
+        output_path=None,
+        prompt="Copy edit style",
+        work_dir=tmp_path,
+        reference_video_url="https://www.tiktok.com/@thanhpenthouse/video/7713894031499070728",
+        render_on_client=True,
+        template={"name": "Bản tin nhanh", "caption_look": "news_bar"},
+    )
+    assert "Selected style template" not in out
+    assert "Reference-style fidelity rules" in out

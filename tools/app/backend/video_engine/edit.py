@@ -291,7 +291,13 @@ def _prepare_reference_decompose(
     ref_clip = cache_dir / "clip_25s.mp4"
 
     if not ref_mp4.exists() or ref_mp4.stat().st_size == 0:
-        yt_dlp_bin = shutil.which("yt-dlp") or "yt-dlp"
+        yt_dlp_cand = Path(sys.executable).parent / "yt-dlp"
+        venv_yt_dlp = WORKSPACE / ".venv/bin/yt-dlp"
+        yt_dlp_bin = (
+            str(yt_dlp_cand)
+            if yt_dlp_cand.exists()
+            else (str(venv_yt_dlp) if venv_yt_dlp.exists() else (shutil.which("yt-dlp") or "yt-dlp"))
+        )
         dl = subprocess.run(
             [
                 yt_dlp_bin,
@@ -462,13 +468,21 @@ def build_video_edit_acp_prompt(
         '- `transition`: `{"type": "transition", "kind": "fade_in"|"fade_out"|"flash", "start"|"time", "duration", "color"}`',
         '- `color_grade`: `{"type": "color_grade", "contrast", "saturation", "brightness", "gamma"}`',
         '- `text_box`: `{"type": "text_box", "variant": "hook"|"box"|"highlight_lines"|"info"|"table", "x", "y", "width", "height", "start", "end", "fade_in", "fade_out", "bg_color", "bg_alpha", "text_color", "font", "font_size", "stroke_width", "stroke_color", "outer_stroke_width", "outer_stroke_color", "glow_radius", "brackets", "accent_bar_color", "align", "radius", "lines"}`',
-        '- `subtitles`: `{"type": "subtitles", "items": [{"start", "end", "text"}], "font_size", "margin_v", "pop_in"}`',
+        '- `subtitles`: `{"type": "subtitles", "items": [{"start", "end", "text"}], "look": "clean_lower"|"pop_karaoke"|"boxed_highlight"|"news_bar", "font_size", "margin_v", "color", "outline_color", "outline_width", "outer_outline_color", "outer_outline_width", "bg_color", "uppercase", "pop_in"}`',
         '- `sfx` / `bgm`: `{"type": "sfx", "time", "sound": "pop"|"ding"|"whoosh"}`, `{"type": "bgm", "path", "volume"}`',
         "",
         "1-pass safe-zone & verification guardrails:",
-        "- Portrait `720x1280` safe zones: top overlays `y=110..220`, lower-third captions/cards `y=780..1040` (strictly above `y=1100` platform UI), lateral margins `x>=52`, `max_width<=620`.",
+        "- Portrait `720x1280` safe zones: top overlays `y=110..220`, lower-third captions/cards `y=780..1040` (strictly above `y=1100` platform UI), lateral margins `x>=52`, `max_width<=620`. All `x`, `y`, `width`, `height` MUST be integer pixels (never ffmpeg expressions like `(W-w)/2`).",
     ])
-    clean_tpl = sanitize_template_config(template) if template else {}
+    if reference_video_url:
+        lines.extend([
+            "",
+            "Reference-style fidelity rules (MUST inspect `ref_frames/ref_*.jpg` with `read_file` BEFORE authoring `edit_config.json` and replicate EVERY visual detail):",
+            "- **Top title**: Match whether the reference title is persistent (`start: 0` to `duration`) or timed, boxless (`bg_alpha: 0`, `bg_color: \"transparent\"`, NO `accent_bar_color`, `stroke_width: 6..8`, `stroke_color`) vs boxed card, exact fill & outline hex colors, casing (sentence case vs uppercase), line count, and position.",
+            "- **Subtitles**: Match exact fill `color`, `outline_color`, `outline_width`, boxless (`look: \"clean_lower\"` or `\"pop_karaoke\"`) vs boxed (`\"boxed_highlight\"` / `\"news_bar\"`), `uppercase` (`true`/`false`), `margin_v`, and **word-per-cue pacing** — if the reference shows 1-word (or 1–2 word) rapid captions, subdivide `user_transcript.json` segments proportionally into 1-word (or 1–2 word) `items`!",
+            "- **No unrequested clutter**: Only include `punch_zoom`, `color_grade`, `transition`, or extra mid-video/CTA `text_box` cards if actually observed in the reference frames or explicitly requested by the user.",
+        ])
+    clean_tpl = sanitize_template_config(template) if (template and not reference_video_url) else {}
     if clean_tpl:
         lines.extend([
             "",
@@ -508,6 +522,7 @@ def edit_video(
     from tools.app.backend.research_engine.research import configured_agent
 
     resolved_ref = extract_reference_url(prompt, reference_video_url)
+    effective_template = None if resolved_ref else template
     run_dir = work_dir or (REA_RUNS_ROOT / f"edit_{uuid.uuid4().hex[:10]}")
     run_dir.mkdir(parents=True, exist_ok=True)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -545,7 +560,7 @@ def edit_video(
         user_out_ready=False,
         ref_out_dir=ref_out_dir,
         user_prep=user_prep,
-        template=template,
+        template=effective_template,
     )
 
     agent = configured_agent()
@@ -565,12 +580,12 @@ def edit_video(
         if cfg_path.exists():
             try:
                 cfg_data = json.loads(cfg_path.read_text(encoding="utf-8"))
-                result_meta["produced_template"] = extract_template_from_edit_config(cfg_data, base_template=template)
+                result_meta["produced_template"] = extract_template_from_edit_config(cfg_data, base_template=effective_template)
             except Exception:
-                if template:
-                    result_meta["produced_template"] = sanitize_template_config(template)
-        elif template:
-            result_meta["produced_template"] = sanitize_template_config(template)
+                if effective_template:
+                    result_meta["produced_template"] = sanitize_template_config(effective_template)
+        elif effective_template:
+            result_meta["produced_template"] = sanitize_template_config(effective_template)
     return output_path
 
 
@@ -823,6 +838,7 @@ def plan_edit_video(
         raise ValueError("Either probe or source_video_path is required.")
 
     resolved_ref = extract_reference_url(prompt, reference_video_url)
+    effective_template = None if resolved_ref else template
     run_dir = work_dir or (REA_RUNS_ROOT / f"plan_{uuid.uuid4().hex[:10]}")
     run_dir.mkdir(parents=True, exist_ok=True)
 
@@ -883,7 +899,7 @@ def plan_edit_video(
         ref_out_dir=ref_out_dir,
         user_prep=user_prep,
         render_on_client=True,
-        template=template,
+        template=effective_template,
     )
 
     agent = configured_agent()
@@ -925,11 +941,11 @@ def plan_edit_video(
                 if isinstance(s, dict) and str(s.get("text", "")).strip()
             ],
         }
-        if isinstance(template, dict):
-            if template.get("caption_look"):
-                sub_eff["look"] = template["caption_look"]
-            if isinstance(template.get("subtitle_style"), dict):
-                sub_eff["style"] = dict(template["subtitle_style"])
+        if isinstance(effective_template, dict):
+            if effective_template.get("caption_look"):
+                sub_eff["look"] = effective_template["caption_look"]
+            if isinstance(effective_template.get("subtitle_style"), dict):
+                sub_eff["style"] = dict(effective_template["subtitle_style"])
         if sub_eff["items"]:
             cfg["effects"].append(sub_eff)
 

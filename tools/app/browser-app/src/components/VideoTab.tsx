@@ -569,7 +569,7 @@ export function VideoTab({
     const hasActive = jobs.some((j) => j.status === 'pending' || j.status === 'running');
     const now = Date.now();
     const hasRecentPendingPlanUpload = jobs.some((j) => {
-      if (!isUnrenderedPlanJob(j) || localRenderedUrls[j.id]) {
+      if (!isUnrenderedPlanJob(j)) {
         return false;
       }
       const ts = Date.parse(j.finished_at || j.created_at);
@@ -782,7 +782,8 @@ export function VideoTab({
       setStarting(true);
       setNotice(null);
       const refUrl = editReferenceUrl.trim();
-      const tplId = refUrl ? undefined : selectedTemplateId || undefined;
+      const hasRefUrl = Boolean(refUrl || /https?:\/\/\S+/.test(editPrompt));
+      const tplId = hasRefUrl ? undefined : selectedTemplateId || undefined;
 
       if (effectiveEditMode === 'flash_edit' && localVideoFile && (await canRenderVideoOnClient())) {
         setFlashRenderPct(0);
@@ -1546,7 +1547,11 @@ export function VideoTab({
                     !isServerMp4 &&
                     !localUrl &&
                     Boolean(renderErr);
-                  const displayStatus = isPlanPaused ? 'paused' : j.status;
+                  const displayStatus = isPlanPaused
+                    ? 'paused'
+                    : j.status === 'planned' && Boolean(localUrl)
+                      ? 'completed'
+                      : j.status;
                   const playableUrl = localUrl || (isServerMp4 ? videoFileUrl(j) : null);
                   const downloadHref = isServerMp4 ? videoDownloadUrl(j) : localUrl || null;
                   return (
@@ -1593,7 +1598,7 @@ export function VideoTab({
                             </button>
                           )}
 
-                          {j.status === 'completed' && j.produced_template && (
+                          {displayStatus === 'completed' && j.produced_template && (
                             <button
                               type="button"
                               className="media-action-btn icon-action-btn"
@@ -1610,7 +1615,7 @@ export function VideoTab({
                             </button>
                           )}
 
-                          {j.status === 'completed' && downloadHref && (
+                          {displayStatus === 'completed' && downloadHref && (
                             <a
                               href={downloadHref}
                               download={`video-${j.id}.mp4`}

@@ -1595,6 +1595,77 @@ describe('VideoTab and MediaPanel', () => {
     );
     expect(container.querySelector('.video-player-box .video-sync-btn')).not.toBeNull();
   });
+
+  test('VideoTab switches status chip from planned to completed as soon as client render finishes even if upload is still pending', async () => {
+    const clientRenderMod = await import('./videoClientRender');
+    const draftMod = await import('./videoEditDraft');
+    const blobStore = new Map<string, Blob>([
+      ['plan_src_vp_planned', new File(['src'], 'clip.mp4', { type: 'video/mp4' })],
+    ]);
+    vi.spyOn(clientRenderMod, 'renderVideoEditPlan').mockResolvedValue(new Blob(['rendered'], { type: 'video/mp4' }));
+    vi.spyOn(draftMod, 'loadJobBlob').mockImplementation(async (k) => blobStore.get(k) ?? null);
+    vi.spyOn(draftMod, 'saveJobBlob').mockImplementation(async (k, b) => {
+      blobStore.set(k, b);
+      return 'ok';
+    });
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:planned-done');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const planJob: any = {
+      id: 'vp_planned',
+      user_id: 'test_uid_123',
+      prompt: 'Planned render transition',
+      profile_media_id: '',
+      context_media_ids: [],
+      cost: 0,
+      cost_usd: 0,
+      status: 'planned',
+      video_path: 'videos/test_uid_123/vp_planned/edit_config.json',
+      error: null,
+      created_at: '2026-11-30T10:00:00Z',
+      started_at: '2026-11-30T10:00:00Z',
+      finished_at: '2026-11-30T10:01:00Z',
+      job_type: 'edit_plan',
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input: any, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || 'GET';
+      if (url.endsWith('/api/videos/vp_planned/plan')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, plan: { width: 720, height: 1280, fps: 24, effects: [] } }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.endsWith('/api/videos/vp_planned/file') && method === 'POST') {
+        return Promise.resolve(new Response(JSON.stringify({ error: 'Timeout' }), { status: 504 }));
+      }
+      if (url.endsWith('/api/videos')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, jobs: [planJob] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, media: [], templates: [], balance: 500000 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    const { container } = render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} mode="history" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Hoàn tất')).toBeInTheDocument();
+    });
+    expect(container.querySelector('.status-chip.planned')).toBeNull();
+    expect(container.querySelector('.status-chip.completed')).not.toBeNull();
+  });
 });
 
 test('compileFlashEditPlan is deterministic, enforces min_gap, emits no subtitles, and applyTemplateToEditPlan preserves subtitles', async () => {
@@ -1910,15 +1981,21 @@ test('Copy Edit with editReferenceUrl omits auto-selected template_id from POST 
     if (url.endsWith('/api/videos/edit-plan') && init?.method === 'POST') {
       capturedBody = JSON.parse(String(init.body));
       return Promise.resolve(
-        new Response(JSON.stringify({ ok: true, job: { id: 'vp_ref_only', status: 'pending', job_type: 'edit_plan' } }), {
-          status: 201,
-        }),
+        new Response(
+          JSON.stringify({ ok: true, job: { id: 'vp_ref_only', status: 'pending', job_type: 'edit_plan' } }),
+          {
+            status: 201,
+          },
+        ),
       );
     }
     if (url.includes('/api/videos/templates')) {
       return Promise.resolve(
         new Response(
-          JSON.stringify({ ok: true, templates: [{ id: 'tpl_auto', name: 'AutoTpl', config: { width: 720, height: 1280 } }] }),
+          JSON.stringify({
+            ok: true,
+            templates: [{ id: 'tpl_auto', name: 'AutoTpl', config: { width: 720, height: 1280 } }],
+          }),
           { status: 200 },
         ),
       );
@@ -1978,9 +2055,12 @@ test('clicking submit button inside Custom Pro Edit details preserves local save
     const url = String(input);
     if (url.endsWith('/api/videos/edit-plan') && init?.method === 'POST') {
       return Promise.resolve(
-        new Response(JSON.stringify({ ok: true, job: { id: 'vp_keep_tr', status: 'pending', job_type: 'edit_plan' } }), {
-          status: 201,
-        }),
+        new Response(
+          JSON.stringify({ ok: true, job: { id: 'vp_keep_tr', status: 'pending', job_type: 'edit_plan' } }),
+          {
+            status: 201,
+          },
+        ),
       );
     }
     if (url.includes('/api/videos/templates')) {
@@ -2025,7 +2105,10 @@ test('uploading a local video runs /api/videos/transcribe even if editMode was p
       transcribeCalled += 1;
       return Promise.resolve(
         new Response(
-          JSON.stringify({ ok: true, transcript: { language: 'vi', text: 'Xin chào', segments: [{ start: 0, end: 1, text: 'Xin chào' }] } }),
+          JSON.stringify({
+            ok: true,
+            transcript: { language: 'vi', text: 'Xin chào', segments: [{ start: 0, end: 1, text: 'Xin chào' }] },
+          }),
           { status: 200 },
         ),
       );
@@ -2104,4 +2187,74 @@ test('typing in Custom Pro Edit textarea keeps FlashPreviewPlayer live edits mou
     URL.createObjectURL = origCreateObjectURL;
     URL.revokeObjectURL = origRevokeObjectURL;
   }
+});
+
+test('drawEffectsOnCanvas supports boxless stroked text_box with non-numeric x fallback and custom-outlined subtitles', async () => {
+  const { drawEffectsOnCanvas } = await import('./videoClientRender');
+  const calls: Array<{ fn: string; args: any[] }> = [];
+  const ctx: any = {
+    font: '',
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 0,
+    lineJoin: '',
+    miterLimit: 0,
+    textAlign: '',
+    textBaseline: '',
+    globalAlpha: 1,
+    shadowColor: '',
+    shadowBlur: 0,
+    shadowOffsetY: 0,
+    filter: '',
+    save: () => {},
+    restore: () => {},
+    clearRect: () => {},
+    drawImage: () => {},
+    beginPath: () => {},
+    moveTo: () => {},
+    arcTo: () => {},
+    closePath: () => {},
+    fill: () => calls.push({ fn: 'fill', args: [] }),
+    fillRect: (...args: any[]) => calls.push({ fn: 'fillRect', args }),
+    measureText: (t: string) => ({ width: t.length * 16 }),
+    strokeText: (...args: any[]) => calls.push({ fn: 'strokeText', args }),
+    fillText: (...args: any[]) => calls.push({ fn: 'fillText', args }),
+  };
+
+  drawEffectsOnCanvas(ctx, {} as any, 720, 1280, 720, 1280, 1.0, [
+    {
+      type: 'text_box',
+      variant: 'hook',
+      x: '(W-w)/2',
+      y: 110,
+      width: 616,
+      height: 190,
+      start: 0,
+      end: 10,
+      bg_color: 'transparent',
+      bg_alpha: 0,
+      text_color: '#D10A26',
+      stroke_color: '#FFFFFF',
+      stroke_width: 7,
+      font_size: 46,
+      lines: ['3 thay đổi'],
+    },
+    {
+      type: 'subtitles',
+      look: 'clean_lower',
+      font_size: 46,
+      margin_v: 240,
+      color: '#F6D045',
+      outline_color: '#2E7D32',
+      outline_width: 4,
+      uppercase: false,
+      items: [{ start: 0.5, end: 1.5, text: 'Một' }],
+    },
+  ]);
+
+  expect(calls.some((c) => c.fn === 'fill')).toBe(false);
+  const titleStroke = calls.find((c) => c.fn === 'strokeText' && c.args[0] === '3 thay đổi');
+  expect(titleStroke).toBeTruthy();
+  expect(Number.isFinite(titleStroke!.args[1])).toBe(true);
+  expect(calls.some((c) => c.fn === 'fillText' && c.args[0] === 'Một')).toBe(true);
 });

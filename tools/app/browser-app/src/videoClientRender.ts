@@ -170,7 +170,7 @@ function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w:
   ctx.closePath();
 }
 
-function hexToRgba(hex: string, alpha255 = 255): string {
+function hexToRgba(hex: string, alpha = 255): string {
   const clean = (hex || '#FFFFFF').replace('#', '');
   const full =
     clean.length === 3
@@ -183,7 +183,8 @@ function hexToRgba(hex: string, alpha255 = 255): string {
   const r = (num >> 16) & 255;
   const g = (num >> 8) & 255;
   const b = num & 255;
-  const a = Math.max(0, Math.min(1, alpha255 / 255));
+  const rawA = Number.isFinite(alpha) ? alpha : 255;
+  const a = Math.max(0, Math.min(1, rawA <= 1 ? rawA : rawA / 255));
   return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
@@ -268,28 +269,34 @@ export function drawEffectsOnCanvas(
 
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-      const boxW = Number(eff.width ?? 320);
-      const boxH = Number(eff.height ?? 140);
-      const x = Number(eff.x ?? (outW - boxW) / 2);
-      const y = Number(eff.y ?? 140);
+      const boxW = Number.isFinite(Number(eff.width)) ? Number(eff.width) : 320;
+      const boxH = Number.isFinite(Number(eff.height)) ? Number(eff.height) : 140;
+      const x = Number.isFinite(Number(eff.x)) ? Number(eff.x) : (outW - boxW) / 2;
+      const y = Number.isFinite(Number(eff.y)) ? Number(eff.y) : 140;
       const radius = Number(eff.radius ?? 16);
-      const pad = Number(eff.pad ?? 14);
+      const rawBgAlpha = eff.bg_alpha !== undefined ? Number(eff.bg_alpha) : 245;
+      const isTransparentBg = String(eff.bg_color || '').toLowerCase() === 'transparent' || rawBgAlpha <= 0;
+      const pad = Number(eff.pad ?? (isTransparentBg ? 0 : 14));
       const fontSize = Number(eff.font_size ?? 28);
 
-      if (eff.shadow) {
-        ctx.shadowColor = 'rgba(0,0,0,0.28)';
-        ctx.shadowBlur = 14;
-        ctx.shadowOffsetY = 4;
-      }
-      ctx.fillStyle = hexToRgba(eff.bg_color || '#FFFFFF', Number(eff.bg_alpha ?? 245));
-      drawRoundedRect(ctx, x, y, boxW, boxH, radius);
-      ctx.fill();
-      ctx.shadowColor = 'transparent';
-
-      if (eff.accent_bar_color) {
-        ctx.fillStyle = eff.accent_bar_color;
-        drawRoundedRect(ctx, x, y, 6, boxH, 3);
+      if (!isTransparentBg) {
+        if (eff.shadow) {
+          ctx.shadowColor = 'rgba(0,0,0,0.28)';
+          ctx.shadowBlur = 14;
+          ctx.shadowOffsetY = 4;
+        }
+        ctx.fillStyle = hexToRgba(eff.bg_color || '#FFFFFF', rawBgAlpha);
+        drawRoundedRect(ctx, x, y, boxW, boxH, radius);
         ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        if (eff.accent_bar_color) {
+          ctx.fillStyle = eff.accent_bar_color;
+          drawRoundedRect(ctx, x, y, 6, boxH, 3);
+          ctx.fill();
+        }
       }
 
       ctx.fillStyle = eff.text_color || '#1C2026';
@@ -327,25 +334,62 @@ export function drawEffectsOnCanvas(
           ctx.fillText(String(eff.tag), x + pad, curY, boxW - pad * 2);
           curY += 20;
         }
-        ctx.fillStyle = eff.text_color || '#1C2026';
-        ctx.font = `700 ${fontSize}px system-ui, -apple-system, "Segoe UI", sans-serif`;
-        ctx.textAlign = eff.align === 'left' ? 'left' : eff.align === 'right' ? 'right' : 'center';
-        const textX = eff.align === 'left' ? x + pad : eff.align === 'right' ? x + boxW - pad : x + boxW / 2;
-
+        const strokeW = Number(eff.stroke_width ?? 0);
+        const outerStrokeW = Number(eff.outer_stroke_width ?? 0);
+        const fontWeight = strokeW > 0 || eff.variant === 'hook' ? 800 : 700;
+        const fontFamily = '"Be Vietnam Pro", "Montserrat", system-ui, -apple-system, "Segoe UI", sans-serif';
         const rawLines: any[] = Array.isArray(eff.lines)
           ? eff.lines
           : [eff.title, ...(Array.isArray(eff.body) ? eff.body : [])].filter(Boolean);
-        const lineGap = Number(eff.line_gap ?? 8);
+        const maxTextW = Math.max(40, boxW - pad * 2);
+        let fitFontSize = fontSize;
+        while (fitFontSize > 16) {
+          ctx.font = `${fontWeight} ${fitFontSize}px ${fontFamily}`;
+          const widest = rawLines.reduce((mx, item) => {
+            const lineText = typeof item === 'object' && item !== null ? String(item.text ?? '') : String(item);
+            const w =
+              typeof ctx.measureText === 'function' ? ctx.measureText(lineText).width : lineText.length * fitFontSize * 0.55;
+            return Math.max(mx, w);
+          }, 0);
+          if (widest + strokeW * 2 <= maxTextW) break;
+          fitFontSize -= 2;
+        }
+        ctx.fillStyle = eff.text_color || '#1C2026';
+        ctx.font = `${fontWeight} ${fitFontSize}px ${fontFamily}`;
+        ctx.textAlign = eff.align === 'left' ? 'left' : eff.align === 'right' ? 'right' : 'center';
+        const textX = eff.align === 'left' ? x + pad : eff.align === 'right' ? x + boxW - pad : x + boxW / 2;
+        const lineGap = Number(eff.line_gap ?? Math.max(6, Math.round(fitFontSize * 0.22)));
+        ctx.lineJoin = 'round';
+        ctx.miterLimit = 2;
         for (const item of rawLines) {
           const lineText = typeof item === 'object' && item !== null ? String(item.text ?? '') : String(item);
           const isHighlight = typeof item === 'object' && item !== null && Boolean(item.highlight);
           if (isHighlight) {
             ctx.fillStyle = 'rgba(255, 224, 102, 0.35)';
-            ctx.fillRect(x + pad, curY - 2, boxW - pad * 2, fontSize + 4);
+            ctx.fillRect(x + pad, curY - 2, boxW - pad * 2, fitFontSize + 4);
             ctx.fillStyle = eff.text_color || '#1C2026';
           }
-          ctx.fillText(lineText, textX, curY, boxW - pad * 2);
-          curY += fontSize + lineGap;
+          if (outerStrokeW > 0 && eff.outer_stroke_color) {
+            ctx.lineWidth = outerStrokeW * 2;
+            ctx.strokeStyle = eff.outer_stroke_color;
+            ctx.strokeText(lineText, textX, curY);
+          }
+          if (strokeW > 0) {
+            if (isTransparentBg) {
+              ctx.shadowColor = 'rgba(0,0,0,0.45)';
+              ctx.shadowBlur = 6;
+              ctx.shadowOffsetY = 3;
+            }
+            ctx.lineWidth = strokeW * 2;
+            ctx.strokeStyle = eff.stroke_color || '#FFFFFF';
+            ctx.strokeText(lineText, textX, curY);
+            ctx.shadowColor = 'transparent';
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetY = 0;
+          }
+          ctx.fillStyle = eff.text_color || '#1C2026';
+          ctx.fillText(lineText, textX, curY);
+          curY += fitFontSize + lineGap;
         }
       }
       ctx.restore();
@@ -356,13 +400,19 @@ export function drawEffectsOnCanvas(
       const look = String(eff.look || eff.caption_look || style.caption_look || 'clean_lower');
       const baseFontSize = Number(eff.font_size ?? style.font_size ?? 44);
       const marginV = Number(eff.margin_v ?? style.margin_v ?? 180);
-      const uppercase = eff.uppercase ?? style.uppercase ?? (look === 'pop_karaoke' || look === 'news_bar');
-      const outlineColor = eff.outline_color || style.outline_color || '#000000';
+      const uppercase = Boolean(eff.uppercase ?? style.uppercase ?? (look === 'pop_karaoke' || look === 'news_bar'));
+      const outlineColor =
+        eff.outline_color || style.outline_color || eff.stroke_color || style.stroke_color || '#000000';
+      const outlineWidth = Number(
+        eff.outline_width ?? style.outline_width ?? eff.stroke_width ?? style.stroke_width ?? 6,
+      );
+      const outerOutlineColor = eff.outer_outline_color || style.outer_outline_color;
+      const outerOutlineWidth = Number(eff.outer_outline_width ?? style.outer_outline_width ?? outlineWidth + 3);
       const fillColor = eff.color || style.color || (look === 'pop_karaoke' ? '#FFE119' : '#FFFFFF');
       const text = uppercase ? String(active.text).toUpperCase() : String(active.text);
 
-      const popScale =
-        look === 'pop_karaoke' ? 1 + 0.12 * Math.exp(-Math.max(0, timeSec - Number(active.start)) * 12) : 1;
+      const hasPopIn = Boolean(eff.pop_in ?? style.pop_in) || look === 'pop_karaoke';
+      const popScale = hasPopIn ? 1 + 0.12 * Math.exp(-Math.max(0, timeSec - Number(active.start)) * 12) : 1;
       const fontSize = Math.round(baseFontSize * popScale);
       const fontFamily =
         look === 'pop_karaoke'
@@ -377,7 +427,7 @@ export function drawEffectsOnCanvas(
       if (look === 'news_bar') {
         const barH = fontSize + 24;
         const barY = outH - marginV - barH + 10;
-        ctx.fillStyle = style.bg_color || 'rgba(185, 28, 28, 0.92)';
+        ctx.fillStyle = eff.bg_color || style.bg_color || 'rgba(185, 28, 28, 0.92)';
         ctx.fillRect(0, barY, outW, barH);
         ctx.fillStyle = fillColor;
         ctx.fillText(text, outW / 2, outH - marginV, outW - 80);
@@ -387,18 +437,30 @@ export function drawEffectsOnCanvas(
         const padY = 10;
         const boxW = textW + padX * 2;
         const boxH = fontSize + padY * 2;
-        ctx.fillStyle = style.bg_color || 'rgba(15, 23, 42, 0.82)';
+        ctx.fillStyle = eff.bg_color || style.bg_color || 'rgba(15, 23, 42, 0.82)';
         drawRoundedRect(ctx, (outW - boxW) / 2, outH - marginV - boxH + padY, boxW, boxH, 12);
         ctx.fill();
         ctx.fillStyle = fillColor;
         ctx.fillText(text, outW / 2, outH - marginV, outW - 80);
       } else {
         ctx.lineJoin = 'round';
-        ctx.lineWidth = Number(eff.outline_width ?? 8);
+        ctx.miterLimit = 2;
+        if (outerOutlineColor && outerOutlineWidth > 0) {
+          ctx.lineWidth = outerOutlineWidth * 2;
+          ctx.strokeStyle = outerOutlineColor;
+          ctx.strokeText(text, outW / 2, outH - marginV);
+        }
+        ctx.shadowColor = 'rgba(0,0,0,0.5)';
+        ctx.shadowBlur = 5;
+        ctx.shadowOffsetY = 3;
+        ctx.lineWidth = outlineWidth * 2;
         ctx.strokeStyle = outlineColor;
-        ctx.strokeText(text, outW / 2, outH - marginV, outW - 80);
+        ctx.strokeText(text, outW / 2, outH - marginV);
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
         ctx.fillStyle = fillColor;
-        ctx.fillText(text, outW / 2, outH - marginV, outW - 80);
+        ctx.fillText(text, outW / 2, outH - marginV);
       }
       ctx.restore();
     }

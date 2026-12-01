@@ -19,7 +19,7 @@ from tools.app.backend.credits import CREDIT_STORE, RATE_PER_SEC_MICRO, get_rate
 from tools.app.backend.db import ro, tx
 from tools.app.backend.media import MEDIA_STORE
 from tools.app.backend.profiles import now_iso
-from tools.app.backend.video_engine.edit import edit_video, plan_edit_video
+from tools.app.backend.video_engine.edit import edit_video, extract_reference_url, plan_edit_video
 from tools.app.backend.video_engine.generate import generate_video, get_video_duration
 from tools.app.backend.video_engine.templates import (
     TEMPLATE_STORE,
@@ -452,8 +452,9 @@ class VideoRunner:
         temp_in = None
         temp_mp4 = None
         try:
+            resolved_ref = extract_reference_url(prompt, job.get("reference_video_url"))
             template_cfg: Optional[dict] = None
-            if job.get("template_id") and not job.get("reference_video_url"):
+            if job.get("template_id") and not resolved_ref:
                 tpl_rec = TEMPLATE_STORE.get_template(str(job["template_id"]), user_id=user_id)
                 if tpl_rec and isinstance(tpl_rec.get("config"), dict):
                     template_cfg = tpl_rec["config"]
