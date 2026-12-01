@@ -5,6 +5,23 @@ All notable changes to AIBrand are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-12-01
+
+### Added
+
+- Per-topic daily analysis scheduling and Facebook DM result notifications (`daily_notifications` table, `/api/notifications`, worker scheduler tick, and `DailyNotificationsPanel` modal).
+- `APP_PUBLIC_URL` configuration defaulting to `https://aibrand.zen-labs.link` for DM result links.
+- Automatic `/api/facebook/status` polling (`pending_link`) while the Messenger link dialog is open, with success pop-up and auto-reopen.
+
+### Fixed
+
+- Opening a `/?tab=analyzer&job_id=...` link while signed into a different account now signs out, preserves `job_id` in the URL, and opens the login modal.
+- Suppresses auto-tour when `job_id` is present in the URL query so the target analysis renders immediately after login.
+
+### Removed
+
+- Redundant "Run all" and per-topic summary delete buttons from `topics-panel`.
+
 ## [0.1.2] - 2026-12-01
 
 ### Added
