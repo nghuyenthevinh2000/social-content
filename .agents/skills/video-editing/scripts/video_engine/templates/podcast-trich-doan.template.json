@@ -1,0 +1,36 @@
+{
+  "name": "Podcast trích đoạn",
+  "width": 720,
+  "height": 1280,
+  "fps": 24,
+  "loudnorm": true,
+  "theme": {
+    "bgTop": "#1c1917",
+    "bgBot": "#292524",
+    "amber": "#f59e0b"
+  },
+  "color_grade": {
+    "contrast": 1.14,
+    "saturation": 0.78,
+    "brightness": -0.05
+  },
+  "zoom": {
+    "kind": "push",
+    "scale": 1.08,
+    "dur": 2.4,
+    "min_gap": 6.0,
+    "per_minute": 5
+  },
+  "sfx": {
+    "on_zoom": null,
+    "max": 2
+  },
+  "caption_look": "clean_lower",
+  "music_duck_db": 12.0,
+  "subtitle_style": {
+    "color": "#FEF3C7",
+    "outline_color": "#1C1917",
+    "font_size": 42,
+    "margin_v": 180
+  }
+}

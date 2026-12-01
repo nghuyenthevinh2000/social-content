@@ -1,0 +1,38 @@
+{
+  "name": "Phụ đề nảy màu",
+  "width": 720,
+  "height": 1280,
+  "fps": 24,
+  "loudnorm": true,
+  "theme": {
+    "bgTop": "#18181b",
+    "bgBot": "#27272a",
+    "amber": "#ffe119"
+  },
+  "color_grade": {
+    "contrast": 1.18,
+    "saturation": 1.28,
+    "brightness": 0.04
+  },
+  "zoom": {
+    "kind": "punch",
+    "scale": 1.22,
+    "dur": 0.9,
+    "min_gap": 1.5,
+    "per_minute": 24
+  },
+  "sfx": {
+    "on_zoom": "whoosh",
+    "max": 12
+  },
+  "caption_look": "pop_karaoke",
+  "music_duck_db": 8.0,
+  "subtitle_style": {
+    "color": "#FFE119",
+    "outline_color": "#000000",
+    "font_size": 50,
+    "margin_v": 280,
+    "uppercase": true
+  },
+  "step_sfx": "whoosh"
+}

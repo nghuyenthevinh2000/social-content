@@ -1,0 +1,45 @@
+{
+  "name": "Bản tin nhanh",
+  "width": 720,
+  "height": 1280,
+  "fps": 24,
+  "loudnorm": true,
+  "theme": {
+    "bgTop": "#450a0a",
+    "bgBot": "#18181b",
+    "red": "#dc2626"
+  },
+  "color_grade": {
+    "contrast": 1.24,
+    "saturation": 0.85,
+    "brightness": -0.02
+  },
+  "zoom": {
+    "kind": "punch",
+    "scale": 1.15,
+    "dur": 1.1,
+    "min_gap": 3.0,
+    "per_minute": 12
+  },
+  "sfx": {
+    "on_zoom": "whoosh",
+    "max": 8
+  },
+  "caption_look": "news_bar",
+  "hook_card_style": {
+    "type": "text_box",
+    "variant": "box",
+    "bg_alpha": 0.95,
+    "bg_color": "#B91C1C",
+    "text_color": "#FFFFFF",
+    "y": 160
+  },
+  "subtitle_style": {
+    "uppercase": true,
+    "bg_color": "#B91C1C",
+    "color": "#FFFFFF",
+    "font_size": 42,
+    "margin_v": 170
+  },
+  "step_sfx": "whoosh"
+}

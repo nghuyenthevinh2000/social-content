@@ -53,7 +53,7 @@
     "clip",
     "media",
     "phim",
-    "movie"
+    "record"
   ],
   "search": [
     "lookup",
@@ -68,17 +68,17 @@
     "hashtag"
   ],
   "tools": [
-    "cli",
+    "tool",
     "utility",
-    "script",
+    "cli",
     "công"
   ],
   "app": [
     "application",
+    "client",
+    "webapp",
     "ứng",
-    "dụng",
-    "software",
-    "program"
+    "dụng"
   ],
   "backend": [
     "server",
@@ -291,12 +291,11 @@
     "đổi"
   ],
   "browser": [
-    "trình",
-    "duyệt",
     "web",
-    "browser",
-    "chromium",
-    "chrome"
+    "chrome",
+    "page",
+    "trình",
+    "duyệt"
   ],
   "analysis": [
     "audit",
@@ -308,7 +307,7 @@
   "brand": [
     "identity",
     "company",
-    "business",
+    "profile",
     "thương",
     "hiệu"
   ],
@@ -351,16 +350,16 @@
     "sửa"
   ],
   "mode": [
-    "chế",
+    "state",
     "view",
-    "type",
-    "option"
+    "option",
+    "chế"
   ],
   "tabs": [
     "tab",
-    "thẻ",
-    "switcher",
-    "menu"
+    "panel",
+    "navigation",
+    "thẻ"
   ],
   "pop-up": [
     "popup",
@@ -379,17 +378,17 @@
     "navigation"
   ],
   "history": [
-    "lịch",
     "log",
-    "past",
-    "recent"
+    "recent",
+    "lịch",
+    "watch"
   ],
   "list": [
+    "item",
+    "queue",
     "danh",
     "sách",
-    "item",
-    "feed",
-    "queue"
+    "feed"
   ],
   "card": [
     "thẻ",
@@ -471,5 +470,75 @@
     "recent",
     "log",
     "nhật"
+  ],
+  "remove": [
+    "delete",
+    "hide",
+    "drop",
+    "xóa"
+  ],
+  "small": [
+    "tiny",
+    "minor",
+    "compact",
+    "nhỏ"
+  ],
+  "element": [
+    "node",
+    "component",
+    "item",
+    "phần"
+  ],
+  "assistant": [
+    "helper",
+    "agent",
+    "copilot",
+    "trợ"
+  ],
+  "player": [
+    "playback",
+    "viewer",
+    "trình",
+    "phát",
+    "widget"
+  ],
+  "box": [
+    "container",
+    "card",
+    "khung",
+    "panel"
+  ],
+  "sync": [
+    "synchronize",
+    "align",
+    "đồng",
+    "mirror"
+  ],
+  "mobile": [
+    "phone",
+    "responsive",
+    "động",
+    "handheld"
+  ],
+  "reels": [
+    "reel",
+    "short",
+    "video",
+    "ngắn",
+    "clip"
+  ],
+  "48h": [
+    "hour",
+    "two",
+    "day",
+    "giờ",
+    "ngày"
+  ],
+  "job_id": [
+    "job",
+    "task",
+    "run",
+    "công",
+    "việc"
   ]
 }

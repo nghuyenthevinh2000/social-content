@@ -25,7 +25,14 @@ import { VideoTab, type VideoMode } from '../components/VideoTab';
 import { CREATOR_PACKS, type CreatorPack } from '../data/creatorPacks';
 import { auth, onAuthStateChanged, signOut, type User } from '../firebase';
 import { getMessages, useLocale, type LocaleMessages } from '../locales';
-import { clearEditDraft, loadEditDraft, loadEditVideoFile, saveEditDraft, saveEditVideoFile } from '../videoEditDraft';
+import {
+  clearEditDraft,
+  loadEditDraft,
+  loadEditVideoFile,
+  saveEditDraft,
+  saveEditVideoFile,
+  type VideoEditMode,
+} from '../videoEditDraft';
 import './Home.css';
 
 export type TargetItem = { name: string; url: string; author_handle?: string; author_name?: string };
@@ -333,6 +340,7 @@ const Home: React.FC = () => {
   const [videoEditFile, setVideoEditFile] = useState<File | null>(null);
   const [videoEditHistoryJobId, setVideoEditHistoryJobId] = useState<string | null>(() => loadEditDraft().historyJobId);
   const [videoEditTemplateId, setVideoEditTemplateId] = useState<string | null>(() => loadEditDraft().templateId);
+  const [videoEditMode, setVideoEditMode] = useState<VideoEditMode>(() => loadEditDraft().editMode);
   const [videoMode, setVideoMode] = useState<VideoMode>('edit');
 
   const handleEditSourceFileChange = (file: File | null) => {
@@ -356,8 +364,9 @@ const Home: React.FC = () => {
       referenceUrl: videoEditReferenceUrl,
       historyJobId: videoEditHistoryJobId,
       templateId: videoEditTemplateId,
+      editMode: videoEditMode,
     });
-  }, [videoEditPrompt, videoEditReferenceUrl, videoEditHistoryJobId, videoEditTemplateId]);
+  }, [videoEditPrompt, videoEditReferenceUrl, videoEditHistoryJobId, videoEditTemplateId, videoEditMode]);
   const [videoDuration, setVideoDuration] = useState<number>(
     Number(import.meta.env.VITE_VIDEO_GENERATION_DURATION) || 15,
   );
@@ -781,7 +790,7 @@ const Home: React.FC = () => {
     let lastUid = auth.currentUser?.uid ?? null;
     const unsubscribe = onAuthStateChanged(auth, (currentUser: User | null) => {
       const nextUid = currentUser?.uid ?? null;
-      if (!currentUser || nextUid !== lastUid) {
+      if (!currentUser || (lastUid !== null && nextUid !== lastUid)) {
         resetUserSessionState();
       }
       lastUid = nextUid;
@@ -1471,6 +1480,8 @@ const Home: React.FC = () => {
               onEditHistoryJobIdChange={setVideoEditHistoryJobId}
               editTemplateId={videoEditTemplateId}
               onEditTemplateIdChange={setVideoEditTemplateId}
+              editMode={videoEditMode}
+              onEditModeChange={setVideoEditMode}
               duration={videoDuration}
               onDurationChange={setVideoDuration}
             />

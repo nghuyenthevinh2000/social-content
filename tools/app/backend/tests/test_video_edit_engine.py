@@ -711,3 +711,268 @@ def test_video_template_store_and_routes():
     h_del_owner.do_POST()
     assert h_del_owner.response_status == 200
     assert tpl_store.get_template(saved_tpl["id"], user_id="u_owner") is None
+
+
+def test_sanitize_extended_template_keys_and_builtin_presets():
+    from tools.app.backend.video_engine.templates import TEMPLATES_DIR, sanitize_template_config
+
+    raw = {
+        "name": "LumReels Preset",
+        "zoom": {"kind": "push", "scale": 1.15, "dur": 1.6, "min_gap": 4.0, "nested": {"bad": 1}},
+        "sfx": {"on_zoom": "whoosh", "max": 6},
+        "caption_look": "pop_karaoke",
+        "music_duck_db": 9.5,
+        "guide_md": "  Keep sentences tight.  ",
+    }
+    cleaned = sanitize_template_config(raw)
+    assert cleaned["zoom"] == {"kind": "push", "scale": 1.15, "dur": 1.6, "min_gap": 4.0}
+    assert cleaned["sfx"] == {"on_zoom": "whoosh", "max": 6}
+    assert cleaned["caption_look"] == "pop_karaoke"
+    assert cleaned["music_duck_db"] == 9.5
+    assert cleaned["guide_md"] == "Keep sentences tight."
+
+    invalid = sanitize_template_config({"caption_look": "../../etc/passwd", "music_duck_db": True})
+    assert "caption_look" not in invalid
+    assert "music_duck_db" not in invalid
+
+    preset_files = sorted(TEMPLATES_DIR.glob("*.template.json"))
+    assert len(preset_files) >= 7
+    for p in preset_files:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        sanitized = sanitize_template_config(data)
+        assert sanitized.get("name"), f"Missing name in {p.name}"
+
+
+def test_prepare_user_source_uses_unified_transcriber_and_transcribe_route(tmp_path, monkeypatch):
+    import base64
+    from io import BytesIO
+    import subprocess
+    from tools.app.backend import server
+    from tools.app.backend.video_engine import edit as edit_mod
+
+    src = tmp_path / "src.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=black:s=360x640:d=1.5",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=1.5",
+            "-c:v", "libx264", "-c:a", "aac", "-shortest", str(src),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+    called = {"count": 0}
+
+    def fake_transcribe(audio_bytes, audio_format="wav", speech_segments=None):
+        called["count"] += 1
+        assert len(audio_bytes) > 100
+        return {
+            "engine": "local",
+            "language": "vi",
+            "text": "Xin chào mọi người",
+            "segments": [{"start": 0.1, "end": 1.2, "text": "Xin chào mọi người"}],
+        }
+
+    monkeypatch.setattr(edit_mod, "_transcribe_client_audio", fake_transcribe)
+    monkeypatch.setattr(edit_mod, "transcribe_client_audio", fake_transcribe)
+
+    prep = edit_mod._prepare_user_source(src, tmp_path / "work")
+    assert prep is not None
+    assert called["count"] == 1
+    assert prep["transcript_path"] is not None and prep["transcript_path"].exists()
+    tr_json = json.loads(prep["transcript_path"].read_text(encoding="utf-8"))
+    assert tr_json["segments"][0]["text"] == "Xin chào mọi người"
+
+    class DummyHandler(server.Handler):
+        def __init__(self, method, path, headers, body=b""):
+            self.command = method
+            self.path = path
+            self.headers = headers
+            self.rfile = BytesIO(body)
+            self.wfile = BytesIO()
+            self.response_status = None
+
+        def send_response(self, code, message=None):
+            self.response_status = code
+
+        def send_header(self, keyword, value):
+            pass
+
+        def end_headers(self):
+            pass
+
+        def _user_id(self):
+            return self.headers.get("X-User-Id")
+
+    payload = json.dumps({"audio_b64": base64.b64encode(b"RIFFtestwavdata" * 10).decode()}).encode("utf-8")
+    h = DummyHandler(
+        "POST",
+        "/api/videos/transcribe",
+        {"X-User-Id": "u_test", "Content-Type": "application/json", "Content-Length": str(len(payload))},
+        body=payload,
+    )
+    h.do_POST()
+    assert h.response_status == 200
+    resp = json.loads(h.wfile.getvalue().decode())
+    assert resp["ok"] is True
+    assert resp["transcript"]["segments"][0]["text"] == "Xin chào mọi người"
+
+
+def test_cloud_transcriber_loads_env_and_parses_verbose_json(tmp_path, monkeypatch):
+    from tools.loop.viral_analyzer.video_research.transcriber.cloud import (
+        CloudTranscriber,
+        _build_transcriptions_url,
+        load_cloud_asr_config,
+    )
+
+    for k in ("ASR_API_KEY", "ASR_OPENAI_COMPATIBLE_ENDPOINT", "ASR_MODEL"):
+        monkeypatch.delenv(k, raising=False)
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        'ASR_API_KEY="test-key-placeholder"\n'
+        "ASR_OPENAI_COMPATIBLE_ENDPOINT=https://api.example.com/v1/\n"
+        "export ASR_MODEL=whisper-large-v3-turbo\n",
+        encoding="utf-8",
+    )
+    cfg = load_cloud_asr_config(env_files=[env_file])
+    assert cfg == {
+        "ASR_API_KEY": "test-key-placeholder",
+        "ASR_OPENAI_COMPATIBLE_ENDPOINT": "https://api.example.com/v1/",
+        "ASR_MODEL": "whisper-large-v3-turbo",
+    }
+    assert _build_transcriptions_url("https://api.example.com/v1/") == "https://api.example.com/v1/audio/transcriptions"
+    assert (
+        _build_transcriptions_url("https://api.example.com/v1/audio/transcriptions")
+        == "https://api.example.com/v1/audio/transcriptions"
+    )
+
+    audio_file = tmp_path / "sample.wav"
+    audio_file.write_bytes(b"RIFFtestwavdata")
+
+    captured = {}
+
+    class FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps({
+                "language": "vi",
+                "text": "Xin chào các bạn",
+                "segments": [{"start": 0.123, "end": 1.456, "text": " Xin chào các bạn "}],
+            }).encode("utf-8")
+
+    def fake_urlopen(req, timeout=60.0):
+        captured["url"] = req.full_url
+        captured["auth"] = req.get_header("Authorization")
+        captured["content_type"] = req.get_header("Content-type")
+        captured["body"] = req.data
+        return FakeResp()
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    client = CloudTranscriber(
+        api_key=cfg["ASR_API_KEY"],
+        endpoint=cfg["ASR_OPENAI_COMPATIBLE_ENDPOINT"],
+        model=cfg["ASR_MODEL"],
+    )
+    assert client.is_configured() is True
+    out = client.transcribe_audio(audio_file)
+    assert captured["url"] == "https://api.example.com/v1/audio/transcriptions"
+    assert captured["auth"] == "Bearer test-key-placeholder"
+    assert "multipart/form-data; boundary=" in captured["content_type"]
+    assert b"whisper-large-v3-turbo" in captured["body"]
+    assert out == {
+        "engine": "cloud (whisper-large-v3-turbo)",
+        "language": "vi",
+        "transcript": "Xin chào các bạn",
+        "segments": [{"start": 0.12, "end": 1.46, "text": "Xin chào các bạn"}],
+    }
+
+
+def test_transcribe_client_audio_uses_cloud_when_configured(monkeypatch):
+    from tools.app.backend.video_engine.edit import _transcribe_client_audio
+    from tools.loop.viral_analyzer.video_research.transcriber import cloud as cloud_mod
+
+    monkeypatch.setenv("VIDEO_ASR_ENGINE", "cloud")
+
+    class FakeCloud:
+        def __init__(self):
+            pass
+
+        def is_configured(self):
+            return True
+
+        def transcribe_audio(self, path):
+            assert path.exists()
+            return {
+                "engine": "cloud (whisper-large-v3)",
+                "language": "vi",
+                "transcript": "Một hai ba bốn",
+                "segments": [],
+            }
+
+    monkeypatch.setattr(cloud_mod, "CloudTranscriber", FakeCloud)
+    res = _transcribe_client_audio(
+        b"RIFFwav",
+        audio_format="wav",
+        speech_segments=[{"start": 0.0, "end": 1.0}, {"start": 1.2, "end": 2.2}],
+    )
+    assert res is not None
+    assert res["engine"] == "cloud (whisper-large-v3)"
+    assert len(res["segments"]) == 2
+    assert res["segments"][0]["text"] == "Một hai"
+    assert res["segments"][1]["text"] == "ba bốn"
+
+
+def test_waveform_speech_burst_alignment_skips_silence(monkeypatch):
+    import io
+    import math
+    import struct
+    import wave
+    from tools.app.backend.video_engine.edit import _detect_waveform_speech_bursts, _transcribe_client_audio
+    from tools.loop.viral_analyzer.video_research.transcriber import cloud as cloud_mod
+
+    sr = 16000
+    samples = []
+    for i in range(sr * 3):
+        t = i / sr
+        if 0.2 <= t <= 0.9 or 1.8 <= t <= 2.7:
+            samples.append(int(12000 * math.sin(2 * math.pi * 440 * t)))
+        else:
+            samples.append(0)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+    wav_bytes = buf.getvalue()
+
+    bursts = _detect_waveform_speech_bursts(wav_bytes)
+    assert len(bursts) == 2
+    assert 0.15 <= bursts[0]["start"] <= 0.25 and 0.85 <= bursts[0]["end"] <= 0.95
+    assert 1.75 <= bursts[1]["start"] <= 1.85 and 2.65 <= bursts[1]["end"] <= 2.75
+
+    monkeypatch.setenv("VIDEO_ASR_ENGINE", "cloud")
+
+    class FakeCloud:
+        def is_configured(self):
+            return True
+
+        def transcribe_audio(self, path):
+            return {
+                "engine": "cloud (qwen-audio-3.0-asr-flash)",
+                "language": "vi",
+                "transcript": "Xin chào mọi người hôm nay",
+                "segments": [{"start": 0.0, "end": 3.0, "text": "Xin chào mọi người hôm nay"}],
+            }
+
+    monkeypatch.setattr(cloud_mod, "CloudTranscriber", FakeCloud)
+    res = _transcribe_client_audio(wav_bytes, audio_format="wav", speech_segments=None)
+    assert res is not None and len(res["segments"]) == 2
+    assert res["segments"][0]["start"] >= 0.15 and res["segments"][0]["end"] <= 0.95
+    assert res["segments"][1]["start"] >= 1.75 and res["segments"][1]["end"] <= 2.75

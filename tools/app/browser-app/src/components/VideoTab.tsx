@@ -1,18 +1,36 @@
 import { IonIcon, IonToast } from '@ionic/react';
-import { bookmarkOutline, downloadOutline, playOutline, syncOutline, trashOutline } from 'ionicons/icons';
-import { useEffect, useRef, useState } from 'react';
+import {
+  bookmarkOutline,
+  downloadOutline,
+  flashOutline,
+  playOutline,
+  sparklesOutline,
+  syncOutline,
+  trashOutline,
+} from 'ionicons/icons';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { apiFetch, apiJson } from '../api';
 import type { User } from '../firebase';
+import { compileFlashEditPlan, type FlashTranscript } from '../flashEditCompiler';
 import { type LocaleMessages, useLocale } from '../locales';
 import {
   canRenderVideoOnClient,
   type EditPlan,
+  extractMonoAudioAndDecompose,
   probeAndExtractKeyframes,
   renderVideoEditPlan,
 } from '../videoClientRender';
-import { deleteJobBlob, loadJobBlob, saveJobBlob } from '../videoEditDraft';
+import {
+  deleteJobBlob,
+  loadFlashTranscript,
+  loadJobBlob,
+  saveFlashTranscript,
+  saveJobBlob,
+  type VideoEditMode,
+} from '../videoEditDraft';
 
+import { FlashPreviewPlayer } from './FlashPreviewPlayer';
 import { mediaUrl, type MediaItem } from './MediaPanel';
 import './VideoTab.css';
 
@@ -69,6 +87,8 @@ type VideoTabProps = {
   onEditHistoryJobIdChange?: (id: string | null) => void;
   editTemplateId?: string | null;
   onEditTemplateIdChange?: (id: string | null) => void;
+  editMode?: VideoEditMode;
+  onEditModeChange?: (mode: VideoEditMode) => void;
   duration?: number;
   onDurationChange?: (value: number) => void;
 };
@@ -134,6 +154,8 @@ export function VideoTab({
   onEditHistoryJobIdChange,
   editTemplateId: controlledEditTemplateId,
   onEditTemplateIdChange,
+  editMode: controlledEditMode,
+  onEditModeChange,
   duration: controlledDuration,
   onDurationChange,
 }: VideoTabProps) {
@@ -181,6 +203,21 @@ export function VideoTab({
     setInternalSelectedTemplateId(id);
     onEditTemplateIdChange?.(id);
   };
+  const [internalEditMode, setInternalEditMode] = useState<VideoEditMode>('flash_edit');
+  const editMode = controlledEditMode !== undefined ? controlledEditMode : internalEditMode;
+  const setEditMode = (nextMode: VideoEditMode) => {
+    setInternalEditMode(nextMode);
+    onEditModeChange?.(nextMode);
+  };
+  const [flashRenderPct, setFlashRenderPct] = useState<number | null>(null);
+  const [flashResult, setFlashResult] = useState<{ url: string; name: string } | null>(null);
+  const [flashVideoMeta, setFlashVideoMeta] = useState({ width: 720, height: 1280, duration: 10 });
+  const [flashTranscript, setFlashTranscript] = useState<FlashTranscript | null>(null);
+  const [flashTranscribeStatus, setFlashTranscribeStatus] = useState<'idle' | 'loading' | 'ready' | 'empty'>('idle');
+  const flashTranscriptCacheRef = useRef<{
+    file: File;
+    promise: Promise<FlashTranscript | null>;
+  } | null>(null);
   const [templates, setTemplates] = useState<VideoTemplate[]>([]);
   const [saveTemplateJobId, setSaveTemplateJobId] = useState<string | null>(null);
   const [saveTemplateName, setSaveTemplateName] = useState('');
@@ -239,7 +276,119 @@ export function VideoTab({
   const selectedHistoryJob = completedJobs.find((j) => j.id === selectedHistoryJobId) || null;
   const editSourceUrl = localVideoUrl || (selectedHistoryJob ? videoFileUrl(selectedHistoryJob) : null);
   const editSourceName = localVideoFile?.name || selectedHistoryJob?.prompt || null;
-  const canApplyEdit = Boolean(editSourceUrl && (editPrompt.trim() || selectedTemplateId));
+  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) || null;
+  const effectiveEditMode: VideoEditMode =
+    editMode === 'pro_edit' || editPrompt.trim().length > 0 || editReferenceUrl.trim().length > 0 || !localVideoFile
+      ? 'pro_edit'
+      : 'flash_edit';
+  const canApplyEdit = Boolean(
+    editSourceUrl && (effectiveEditMode === 'flash_edit' || editPrompt.trim() || selectedTemplateId),
+  );
+
+  const ensureFlashTranscript = async (file: File): Promise<FlashTranscript | null> => {
+    const cached = flashTranscriptCacheRef.current;
+    if (cached && cached.file === file) {
+      return cached.promise;
+    }
+    const persisted = loadFlashTranscript(file);
+    if (persisted && (persisted.segments?.length || persisted.text?.trim())) {
+      setFlashTranscript(persisted);
+      setFlashTranscribeStatus('ready');
+      const resolved = Promise.resolve(persisted);
+      flashTranscriptCacheRef.current = { file, promise: resolved };
+      return resolved;
+    }
+    const promise = (async (): Promise<FlashTranscript | null> => {
+      if (flashTranscriptCacheRef.current?.file === file) {
+        setFlashTranscribeStatus('loading');
+      }
+      try {
+        const extracted = await Promise.race([
+          extractMonoAudioAndDecompose(file),
+          new Promise<{ audio_b64: null; speech_segments: [] }>((resolve) =>
+            setTimeout(() => resolve({ audio_b64: null, speech_segments: [] }), 4000),
+          ),
+        ]);
+        const { audio_b64, speech_segments } = extracted;
+        let res: { ok: boolean; transcript?: FlashTranscript | null };
+        if (audio_b64) {
+          res = await apiJson<{ ok: boolean; transcript?: FlashTranscript | null }>('/api/videos/transcribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              audio_b64,
+              audio_format: 'wav',
+              speech_segments,
+            }),
+          });
+        } else {
+          res = await apiJson<{ ok: boolean; transcript?: FlashTranscript | null }>('/api/videos/transcribe', {
+            method: 'POST',
+            headers: { 'Content-Type': file.type || 'video/mp4' },
+            body: file,
+          });
+        }
+        const tr = res.ok && res.transcript ? res.transcript : null;
+        if (tr) {
+          saveFlashTranscript(file, tr);
+        }
+        if (flashTranscriptCacheRef.current?.file === file) {
+          setFlashTranscript(tr);
+          setFlashTranscribeStatus(tr && (tr.segments?.length || tr.text?.trim()) ? 'ready' : 'empty');
+        }
+        return tr;
+      } catch {
+        setFlashTranscribeStatus('empty');
+        return null;
+      }
+    })();
+    flashTranscriptCacheRef.current = { file, promise };
+    setFlashTranscribeStatus('loading');
+    return promise;
+  };
+
+  useEffect(() => {
+    if (!localVideoFile) {
+      setFlashTranscript(null);
+      flashTranscriptCacheRef.current = null;
+      return;
+    }
+    if (effectiveEditMode === 'flash_edit') {
+      void ensureFlashTranscript(localVideoFile);
+    }
+  }, [localVideoFile, effectiveEditMode]);
+
+  useEffect(() => {
+    if (effectiveEditMode === 'flash_edit' && localVideoFile && templates.length > 0 && !selectedTemplateId) {
+      setSelectedTemplateId(templates[0].id);
+    }
+  }, [effectiveEditMode, localVideoFile, templates, selectedTemplateId]);
+
+  const liveFlashPlan = useMemo(
+    () =>
+      compileFlashEditPlan(
+        {
+          width: flashVideoMeta.width,
+          height: flashVideoMeta.height,
+          duration: flashVideoMeta.duration,
+          fps: 30,
+          has_audio: true,
+          cuts: [],
+          speech_segments: [],
+        },
+        selectedTemplate?.config ?? templates[0]?.config ?? null,
+        { transcript: flashTranscript },
+      ),
+    [flashVideoMeta, selectedTemplate, templates, flashTranscript],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (flashResult?.url && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(flashResult.url);
+      }
+    };
+  }, [flashResult]);
 
   useEffect(() => {
     if (!localVideoFile || typeof URL.createObjectURL !== 'function') {
@@ -258,6 +407,7 @@ export function VideoTab({
   const clearEditSource = () => {
     setLocalVideoFile(null);
     setSelectedHistoryJobId(null);
+    saveFlashTranscript(null, null);
   };
 
   const isJobExpanded = (job: VideoJob): boolean => {
@@ -539,13 +689,83 @@ export function VideoTab({
     }
   };
 
+  const triggerBlobDownload = (url: string, name: string) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+
+  const handleDownloadFlashPreview = async () => {
+    if (!localVideoFile || flashRenderPct !== null) return;
+    try {
+      setFlashRenderPct(0);
+      setNotice(null);
+      if (!(await canRenderVideoOnClient())) {
+        throw new Error('Client video rendering (WebCodecs) is not supported on this browser.');
+      }
+      const transcript = flashTranscript ?? (await ensureFlashTranscript(localVideoFile));
+      const plan = compileFlashEditPlan(
+        {
+          width: flashVideoMeta.width,
+          height: flashVideoMeta.height,
+          duration: flashVideoMeta.duration,
+          fps: 30,
+          has_audio: true,
+          cuts: [],
+          speech_segments: [],
+        },
+        selectedTemplate?.config ?? templates[0]?.config ?? null,
+        { transcript },
+      );
+      const outBlob = await renderVideoEditPlan(localVideoFile, plan, (pct) => {
+        setFlashRenderPct(pct);
+      });
+      const url = URL.createObjectURL(outBlob);
+      const name = `flash-${localVideoFile.name.replace(/\.[^.]+$/, '') || 'edit'}.mp4`;
+      setFlashResult({ url, name });
+      triggerBlobDownload(url, name);
+      setNotice({ type: 'success', text: m.edit.flashDoneNotice });
+    } catch (err: any) {
+      setNotice({ type: 'error', text: err?.message || m.edit.createError });
+    } finally {
+      setFlashRenderPct(null);
+    }
+  };
+
   const handleStartEdit = async () => {
-    if (!editSourceUrl || (!editPrompt.trim() && !selectedTemplateId)) return;
+    if (!canApplyEdit) return;
     try {
       setStarting(true);
       setNotice(null);
       const refUrl = editReferenceUrl.trim();
       const tplId = selectedTemplateId || undefined;
+
+      if (effectiveEditMode === 'flash_edit' && localVideoFile && (await canRenderVideoOnClient())) {
+        setFlashRenderPct(0);
+        try {
+          const [{ probe }, transcript] = await Promise.all([
+            probeAndExtractKeyframes(localVideoFile, {
+              includeAudioB64: false,
+              includeKeyframes: false,
+            }),
+            ensureFlashTranscript(localVideoFile),
+          ]);
+          const plan = compileFlashEditPlan(probe, selectedTemplate?.config ?? null, { transcript });
+          const outBlob = await renderVideoEditPlan(localVideoFile, plan, (pct) => {
+            setFlashRenderPct(pct);
+          });
+          const url = URL.createObjectURL(outBlob);
+          setFlashResult({ url, name: `flash-${localVideoFile.name.replace(/\.[^.]+$/, '') || 'edit'}.mp4` });
+          setNotice({ type: 'success', text: m.edit.flashDoneNotice });
+          return;
+        } finally {
+          setFlashRenderPct(null);
+        }
+      }
+
       let res: { ok: boolean; job?: VideoJob } | null = null;
       if (localVideoFile) {
         let usedClientPlan = false;
@@ -864,7 +1084,27 @@ export function VideoTab({
                       {m.edit.clearSource}
                     </button>
                   </div>
-                  <video controls playsInline className="video-player" src={editSourceUrl} />
+                  {effectiveEditMode === 'flash_edit' && localVideoUrl ? (
+                    <>
+                      <FlashPreviewPlayer
+                        srcUrl={localVideoUrl}
+                        plan={liveFlashPlan}
+                        templateKey={selectedTemplateId}
+                        loading={flashTranscribeStatus === 'loading'}
+                        statusText={flashTranscribeStatus === 'loading' ? m.edit.flashTranscribing : null}
+                        downloading={flashRenderPct !== null}
+                        onDownload={() => void handleDownloadFlashPreview()}
+                        onMetadata={setFlashVideoMeta}
+                      />
+                      {flashTranscribeStatus === 'empty' && (
+                        <p className="muted video-flash-hint" data-testid="flash-transcribe-status">
+                          {m.edit.flashCaptionsUnavailable}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <video controls playsInline className="video-player" src={editSourceUrl} />
+                  )}
                 </div>
               ) : (
                 <>
@@ -948,11 +1188,17 @@ export function VideoTab({
                         data-testid={`template-card-${tpl.id}`}
                         aria-pressed={isSelected}
                         className={`template-card ${isSelected ? 'selected' : ''}`}
-                        onClick={() => setSelectedTemplateId(isSelected ? null : tpl.id)}
+                        onClick={() =>
+                          setSelectedTemplateId(
+                            effectiveEditMode === 'flash_edit' ? tpl.id : isSelected ? null : tpl.id,
+                          )
+                        }
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            setSelectedTemplateId(isSelected ? null : tpl.id);
+                            setSelectedTemplateId(
+                              effectiveEditMode === 'flash_edit' ? tpl.id : isSelected ? null : tpl.id,
+                            );
                           }
                         }}
                       >
@@ -1061,6 +1307,7 @@ export function VideoTab({
 
             <div className="video-form-group">
               <div className="video-group-label">{m.edit.promptLabel}</div>
+              {effectiveEditMode === 'flash_edit' && <p className="muted video-flash-hint">{m.edit.flashPromptHint}</p>}
               <textarea
                 className="prompt-textarea video-edit-textarea"
                 placeholder={m.edit.promptPlaceholder}
@@ -1070,8 +1317,41 @@ export function VideoTab({
             </div>
 
             <button type="button" className="primary" disabled={!canApplyEdit || starting} onClick={handleStartEdit}>
-              {starting ? m.edit.submittingBtn : m.edit.applyBtn}
+              {starting
+                ? flashRenderPct !== null
+                  ? m.edit.flashRendering(flashRenderPct)
+                  : m.edit.submittingBtn
+                : effectiveEditMode === 'flash_edit'
+                  ? m.edit.flashApplyBtn
+                  : m.edit.applyBtn}
             </button>
+
+            {flashResult && (
+              <div className="video-edit-preview video-flash-result" data-testid="flash-edit-result">
+                <div className="video-edit-source-bar">
+                  <span className="video-edit-source-name">{flashResult.name}</span>
+                  <div className="video-edit-mode-controls">
+                    <a
+                      href={flashResult.url}
+                      download={flashResult.name}
+                      className="media-action-btn download-btn"
+                    >
+                      <IonIcon icon={downloadOutline} aria-hidden="true" />
+                      <span>{m.edit.flashDownloadBtn}</span>
+                    </a>
+                    <button
+                      type="button"
+                      className="media-action-btn"
+                      onClick={() => setEditMode('pro_edit')}
+                    >
+                      <IonIcon icon={sparklesOutline} aria-hidden="true" />
+                      <span>{m.edit.flashUpgradeCta}</span>
+                    </button>
+                  </div>
+                </div>
+                <video controls playsInline className="video-player" src={flashResult.url} />
+              </div>
+            )}
           </>
         ) : mode === 'generate' ? (
           <>

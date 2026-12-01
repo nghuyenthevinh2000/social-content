@@ -32,17 +32,22 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import io
 import json
+import logging
+import math
 import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 from typing import Optional
 import uuid
+import wave
 
 from tools.app.backend.acp import ACPClient
 from tools.app.backend.video_engine.templates import (
@@ -59,6 +64,7 @@ REFERENCE_EDIT_WORKFLOW = WORKSPACE / ".agents/skills/video-editing/workflows/re
 REA_RUNS_ROOT = WORKSPACE / "local/aibrand/rea-video-runs"
 REF_CACHE_ROOT = REA_RUNS_ROOT / "ref-cache"
 _URL_RE = re.compile(r"https?://[^\s<>\"']+")
+_log = logging.getLogger(__name__)
 
 
 def extract_reference_url(prompt: str, explicit_url: Optional[str] = None) -> Optional[str]:
@@ -163,31 +169,28 @@ def _prepare_user_source(
         )
 
     transcript_path: Optional[Path] = None
-    if has_audio and py_bin:
+    if has_audio:
         cand_transcript = work_dir / "user_transcript.json"
-        whisper_script = (
-            "import json, sys\n"
-            "from faster_whisper import WhisperModel\n"
-            "m = WhisperModel('small', device='cpu', compute_type='int8')\n"
-            "segs, info = m.transcribe(sys.argv[1], word_timestamps=True)\n"
-            "out = {'language': info.language, 'segments': [\n"
-            "  {'start': round(s.start, 2), 'end': round(s.end, 2), 'text': s.text.strip(),\n"
-            "   'words': [{'start': round(w.start, 2), 'end': round(w.end, 2), 'word': w.word} for w in (s.words or [])]}\n"
-            "  for s in segs\n"
-            "]}\n"
-            "open(sys.argv[2], 'w', encoding='utf-8').write(json.dumps(out, ensure_ascii=False, indent=2))\n"
-        )
+        wav_path = work_dir / "user_audio.wav"
         try:
-            res = subprocess.run(
-                [py_bin, "-c", whisper_script, str(source_video_path), str(cand_transcript)],
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
-            if res.returncode == 0 and cand_transcript.exists():
-                transcript_path = cand_transcript
+            from tools.loop.viral_analyzer.video_research.transcriber.transcriber import extract_audio_ffmpeg
+
+            if extract_audio_ffmpeg(source_video_path, wav_path):
+                res = _transcribe_client_audio(wav_path.read_bytes(), audio_format="wav")
+                if res:
+                    cand_transcript.write_text(
+                        json.dumps(res, ensure_ascii=False, indent=2),
+                        encoding="utf-8",
+                    )
+                    transcript_path = cand_transcript
         except Exception:
             transcript_path = None
+        finally:
+            if wav_path.exists():
+                try:
+                    wav_path.unlink()
+                except OSError:
+                    pass
 
     return {
         "probe_path": probe_path,
@@ -512,6 +515,128 @@ _ASR_LOCK = threading.Lock()
 _LOCAL_TRANSCRIBER = None
 
 
+def _detect_waveform_speech_bursts(audio_bytes: bytes, frame_sec: float = 0.02) -> list[dict]:
+    """Detect fine-grained speech bursts and energy valleys directly from 16-bit PCM WAV bytes."""
+    try:
+        with wave.open(io.BytesIO(audio_bytes), "rb") as w:
+            if w.getsampwidth() != 2 or w.getframerate() <= 0 or w.getnframes() <= 0:
+                return []
+            sr = w.getframerate()
+            nch = max(1, w.getnchannels())
+            raw = w.readframes(w.getnframes())
+    except Exception:
+        return []
+
+    total_samples = len(raw) // 2
+    if total_samples <= 0:
+        return []
+    samples = struct.unpack(f"<{total_samples}h", raw[: total_samples * 2])
+    if nch > 1:
+        samples = samples[::nch]
+
+    hop = max(1, int(sr * frame_sec))
+    rms: list[float] = []
+    for i in range(0, len(samples), hop):
+        chunk = samples[i : i + hop]
+        if not chunk:
+            continue
+        rms.append(math.sqrt(sum(s * s for s in chunk) / len(chunk)))
+    if len(rms) < 4:
+        return []
+
+    smooth = [
+        sum(rms[max(0, i - 1) : min(len(rms), i + 2)]) / len(rms[max(0, i - 1) : min(len(rms), i + 2)])
+        for i in range(len(rms))
+    ]
+    sorted_e = sorted(smooth)
+    peak = sorted_e[-1]
+    if peak <= 0:
+        return []
+    noise_floor = sorted_e[max(0, int(len(sorted_e) * 0.15))]
+    thresh = max(noise_floor * 2.2, peak * 0.10)
+
+    active = [e >= thresh for e in smooth]
+    max_gap_frames = max(1, int(0.12 / frame_sec))
+    i = 0
+    while i < len(active):
+        if not active[i]:
+            j = i
+            while j < len(active) and not active[j]:
+                j += 1
+            if i > 0 and j < len(active) and (j - i) <= max_gap_frames:
+                for k in range(i, j):
+                    active[k] = True
+            i = j
+        else:
+            i += 1
+
+    min_burst_frames = max(2, int(0.08 / frame_sec))
+    max_burst_frames = max(20, int(2.0 / frame_sec))
+    raw_spans: list[tuple[int, int]] = []
+    idx = 0
+    while idx < len(active):
+        if active[idx]:
+            end_idx = idx
+            while end_idx < len(active) and active[end_idx]:
+                end_idx += 1
+            if end_idx - idx >= min_burst_frames:
+                raw_spans.append((idx, end_idx))
+            idx = end_idx
+        else:
+            idx += 1
+
+    # Subdivide long continuous speech bursts at their deepest energy valley
+    final_spans: list[tuple[int, int]] = []
+    queue = list(raw_spans)
+    while queue:
+        s_f, e_f = queue.pop(0)
+        if e_f - s_f <= max_burst_frames:
+            final_spans.append((s_f, e_f))
+            continue
+        lo = s_f + max(2, (e_f - s_f) // 4)
+        hi = e_f - max(2, (e_f - s_f) // 4)
+        if lo >= hi:
+            final_spans.append((s_f, e_f))
+            continue
+        split_f = min(range(lo, hi), key=lambda k: smooth[k])
+        queue.insert(0, (split_f, e_f))
+        queue.insert(0, (s_f, split_f))
+
+    return [
+        {
+            "start": round(s_f * frame_sec, 2),
+            "end": round(e_f * frame_sec, 2),
+            "energy": round(sum(smooth[s_f:e_f]) / max(1, e_f - s_f), 2),
+        }
+        for s_f, e_f in final_spans
+    ]
+
+
+def _split_long_segments(segments: list[dict], max_words: int = 4) -> list[dict]:
+    """Split long caption segments into short, talking-head-paced chunks proportional to word length."""
+    out: list[dict] = []
+    for seg in segments:
+        text = str(seg.get("text") or "").strip()
+        if not text:
+            continue
+        start = float(seg.get("start", 0.0))
+        end = max(start + 0.2, float(seg.get("end", start + 0.5)))
+        words = text.split()
+        if len(words) <= max_words:
+            out.append({"start": round(start, 2), "end": round(end, 2), "text": text})
+            continue
+        chunks = [words[i : i + max_words] for i in range(0, len(words), max_words)]
+        weights = [max(1, sum(len(w) for w in ch)) for ch in chunks]
+        total_w = sum(weights)
+        cur = start
+        span = end - start
+        for idx, (ch, wt) in enumerate(zip(chunks, weights)):
+            nxt = end if idx == len(chunks) - 1 else cur + span * (wt / total_w)
+            out.append({"start": round(cur, 2), "end": round(nxt, 2), "text": " ".join(ch)})
+            cur = nxt
+    return out
+
+
 def _align_text_to_speech_segments(text: str, speech_segments: list[dict]) -> list[dict]:
     """Distribute plain transcript text proportionally across client-detected speech segments."""
     words = [w for w in text.strip().split() if w]
@@ -545,32 +670,53 @@ def _transcribe_client_audio(
     audio_format: str = "wav",
     speech_segments: Optional[list[dict]] = None,
 ) -> Optional[dict]:
-    """Transcribe client-extracted audio using local ASR (swappable to cloud ASR later)."""
+    """Transcribe client-extracted audio via cloud OpenAI-compatible ASR or local UnifiedTranscriber."""
     global _LOCAL_TRANSCRIBER
     if not audio_bytes:
         return None
-    engine = os.environ.get("VIDEO_ASR_ENGINE", "local").strip().lower()
-    if engine != "local":
+    engine = os.environ.get("VIDEO_ASR_ENGINE", "auto").strip().lower()
+    if engine not in ("auto", "cloud", "local"):
         return None
 
     suffix = f".{audio_format.lstrip('.') or 'wav'}"
     tmp_path: Optional[Path] = None
     try:
+        from tools.loop.viral_analyzer.video_research.transcriber.cloud import CloudTranscriber
         from tools.loop.viral_analyzer.video_research.transcriber.local import UnifiedTranscriber
 
         with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
             f.write(audio_bytes)
             tmp_path = Path(f.name)
 
-        with _ASR_LOCK:
-            if _LOCAL_TRANSCRIBER is None:
-                _LOCAL_TRANSCRIBER = UnifiedTranscriber()
-            res = _LOCAL_TRANSCRIBER.transcribe_audio(tmp_path)
+        res: Optional[dict] = None
+        if engine in ("auto", "cloud"):
+            cloud = CloudTranscriber()
+            if cloud.is_configured():
+                try:
+                    res = cloud.transcribe_audio(tmp_path)
+                except Exception as exc:
+                    _log.warning("Cloud ASR failed (%s): %s", type(exc).__name__, exc)
+                    if engine == "cloud":
+                        return None
+            elif engine == "cloud":
+                return None
+
+        if res is None:
+            with _ASR_LOCK:
+                if _LOCAL_TRANSCRIBER is None:
+                    _LOCAL_TRANSCRIBER = UnifiedTranscriber()
+                res = _LOCAL_TRANSCRIBER.transcribe_audio(tmp_path)
 
         text = (res.get("transcript") or "").strip()
         segments = res.get("segments") or []
-        if not segments and text and speech_segments:
-            segments = _align_text_to_speech_segments(text, speech_segments)
+        if text and (not segments or len(segments) <= 1):
+            bursts = _detect_waveform_speech_bursts(audio_bytes) if suffix == ".wav" else []
+            target_segs = bursts if len(bursts) >= 2 else (speech_segments or bursts)
+            if target_segs:
+                segments = _align_text_to_speech_segments(text, target_segs)
+            elif not segments:
+                segments = [{"start": 0.0, "end": round(max(1.5, len(text.split()) * 0.38), 2), "text": text}]
+        segments = _split_long_segments(segments, max_words=4)
         if not text and not segments:
             return None
         return {
@@ -579,7 +725,8 @@ def _transcribe_client_audio(
             "text": text,
             "segments": segments,
         }
-    except Exception:
+    except Exception as exc:
+        _log.warning("Client audio transcription failed (%s): %s", type(exc).__name__, exc)
         return None
     finally:
         if tmp_path is not None and tmp_path.exists():
@@ -587,6 +734,9 @@ def _transcribe_client_audio(
                 tmp_path.unlink()
             except OSError:
                 pass
+
+
+transcribe_client_audio = _transcribe_client_audio
 
 
 def plan_edit_video(

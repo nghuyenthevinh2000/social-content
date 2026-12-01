@@ -452,7 +452,7 @@ def _transcribe_local_fallback(
     chunk_paths: List[Path] = []
     try:
         from tools.loop.viral_analyzer.cache import save_cached_transcript
-        from tools.loop.viral_analyzer.video_research.transcriber.local import extract_audio_ffmpeg, ffmpeg_bin
+        from tools.loop.viral_analyzer.video_research.transcriber.transcriber import extract_audio_ffmpeg, ffmpeg_bin
 
         if not extract_audio_ffmpeg(video_path, audio_path, max_duration_sec=300):
             return None

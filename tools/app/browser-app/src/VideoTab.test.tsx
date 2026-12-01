@@ -456,7 +456,7 @@ describe('VideoTab and MediaPanel', () => {
     expect(screen.getByText('https://www.facebook.com/reel/999')).toBeDefined();
     expect(container.querySelector('.video-edit-history')).toBeNull();
 
-    const applyBtn = screen.getByRole('button', { name: 'Áp dụng chỉnh sửa' });
+    const applyBtn = screen.getByRole('button', { name: 'Custom Edit (Pro)' });
     expect(applyBtn).toBeDisabled();
 
     // Pick a local video file and submit edit
@@ -536,23 +536,37 @@ describe('VideoTab and MediaPanel', () => {
 
   test('videoEditDraft persists and clears edit prompt, reference URL, and historyJobId', () => {
     localStorage.clear();
-    expect(loadEditDraft()).toEqual({ prompt: '', referenceUrl: '', historyJobId: null, templateId: null });
+    expect(loadEditDraft()).toEqual({
+      prompt: '',
+      referenceUrl: '',
+      historyJobId: null,
+      templateId: null,
+      editMode: 'flash_edit',
+    });
 
     saveEditDraft({
       prompt: 'Add captions and zoom',
       referenceUrl: 'https://www.tiktok.com/@a/video/1',
       historyJobId: 'vj_123',
       templateId: 'kinetic-explainer',
+      editMode: 'pro_edit',
     });
     expect(loadEditDraft()).toEqual({
       prompt: 'Add captions and zoom',
       referenceUrl: 'https://www.tiktok.com/@a/video/1',
       historyJobId: 'vj_123',
       templateId: 'kinetic-explainer',
+      editMode: 'pro_edit',
     });
 
     clearEditDraft();
-    expect(loadEditDraft()).toEqual({ prompt: '', referenceUrl: '', historyJobId: null, templateId: null });
+    expect(loadEditDraft()).toEqual({
+      prompt: '',
+      referenceUrl: '',
+      historyJobId: null,
+      templateId: null,
+      editMode: 'flash_edit',
+    });
   });
 
   test('VideoTab renders progressbar for active jobs and omits it for completed/failed jobs', async () => {
@@ -836,7 +850,7 @@ describe('VideoTab and MediaPanel', () => {
       <VideoTab user={mockUser} onOpenAuth={vi.fn()} editSourceFile={srcFile} editPrompt="Client plan captions" />,
     );
 
-    const applyBtn = await screen.findByRole('button', { name: 'Áp dụng chỉnh sửa' });
+    const applyBtn = await screen.findByRole('button', { name: 'Custom Edit (Pro)' });
     fireEvent.click(applyBtn);
 
     await waitFor(() => {
@@ -1047,7 +1061,7 @@ describe('VideoTab and MediaPanel', () => {
     });
 
     const mockFile = new File([new Uint8Array([1, 2, 3])], 'clip.mp4', { type: 'video/mp4' });
-    render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} editSourceFile={mockFile} />);
+    render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} editSourceFile={mockFile} editMode="pro_edit" />);
 
     // Both templates render; only owner template shows delete button
     await waitFor(() => {
@@ -1067,7 +1081,7 @@ describe('VideoTab and MediaPanel', () => {
     });
 
     // Selecting built-in template enables Apply Edits even with empty prompt
-    const applyBtn = screen.getByRole('button', { name: 'Áp dụng chỉnh sửa' });
+    const applyBtn = screen.getByRole('button', { name: 'Custom Edit (Pro)' });
     expect(applyBtn).toBeDisabled();
     fireEvent.click(screen.getByTestId('template-card-kinetic-explainer'));
     expect(applyBtn).not.toBeDisabled();
@@ -1534,3 +1548,173 @@ describe('VideoTab and MediaPanel', () => {
     });
   });
 });
+
+  test('compileFlashEditPlan is deterministic, enforces min_gap, emits no subtitles, and applyTemplateToEditPlan preserves subtitles', async () => {
+    const { compileFlashEditPlan, applyTemplateToEditPlan } = await import('./flashEditCompiler');
+    const probe = {
+      width: 720,
+      height: 1280,
+      duration: 12,
+      fps: 30,
+      has_audio: true,
+      cuts: [1.5, 2.2, 6.5],
+      speech_segments: [{ start: 1.0, end: 4.0, energy: 0.5 }],
+    };
+    const tpl = {
+      width: 720,
+      height: 1280,
+      fps: 24,
+      color_grade: { contrast: 1.08, saturation: 1.1 },
+      zoom: { kind: 'push', scale: 1.15, dur: 1.4, min_gap: 4.0, per_minute: 12 },
+      sfx: { on_zoom: 'whoosh', max: 4 },
+      caption_look: 'pop_karaoke',
+      subtitle_style: { color: '#FFE119', uppercase: true },
+    };
+
+    const planA = compileFlashEditPlan(probe, tpl);
+    const planB = compileFlashEditPlan(probe, tpl);
+    expect(planA).toEqual(planB);
+    expect(planA.effects.some((e) => e.type === 'subtitles')).toBe(false);
+
+    const planWithTr = compileFlashEditPlan(probe, tpl, {
+      transcript: {
+        language: 'vi',
+        text: 'Xin chào tất cả mọi người hôm nay',
+        segments: [{ start: 0.5, end: 4.5, text: 'Xin chào tất cả mọi người hôm nay' }],
+      },
+    });
+    const flashSubEff = planWithTr.effects.find((e) => e.type === 'subtitles');
+    expect(flashSubEff?.look).toBe('pop_karaoke');
+    expect(flashSubEff?.items?.length).toBeGreaterThan(1);
+    expect(flashSubEff?.items?.[0]?.start).toBe(0);
+    expect(flashSubEff?.items?.[0]?.text).toBe('Xin chào');
+
+    const zoomEff = planA.effects.find((e) => e.type === 'punch_zoom');
+    expect(zoomEff?.windows?.length).toBe(2);
+    expect(zoomEff?.windows?.[0].kind).toBe('push');
+    expect(zoomEff?.windows?.[1].start - zoomEff?.windows?.[0].start).toBeGreaterThanOrEqual(4.0);
+
+    const proPlan = {
+      width: 720,
+      height: 1280,
+      fps: 24,
+      effects: [
+        { type: 'color_grade', contrast: 1.0 },
+        { type: 'subtitles', items: [{ start: 0.5, end: 1.5, text: 'Xin chào' }] },
+      ],
+    };
+    const swapped = applyTemplateToEditPlan(proPlan, tpl);
+    const subEff = swapped.effects.find((e) => e.type === 'subtitles');
+    expect(subEff?.items?.[0]?.text).toBe('Xin chào');
+    expect(subEff?.look).toBe('pop_karaoke');
+    expect(swapped.effects.find((e) => e.type === 'color_grade')?.contrast).toBe(1.08);
+  });
+
+  test('VideoTab defaults to client-only flash_edit (0 server POSTs) and upgrades to pro_edit via icon', async () => {
+    const clientRenderMod = await import('./videoClientRender');
+    vi.spyOn(clientRenderMod, 'canRenderVideoOnClient').mockResolvedValue(true);
+    const probeSpy = vi.spyOn(clientRenderMod, 'probeAndExtractKeyframes').mockResolvedValue({
+      probe: { width: 720, height: 1280, duration: 8, fps: 30, has_audio: true, cuts: [2.0], speech_segments: [] },
+      keyframes_b64: [],
+      audio_b64: null,
+      decomposition: { speech_segments: [], cuts: [2.0], speech_duration_sec: 0, speaking_ratio: 0 },
+    });
+    vi.spyOn(clientRenderMod, 'extractMonoAudioAndDecompose').mockResolvedValue({
+      audio_b64: 'UklGRg==',
+      speech_segments: [{ start: 0.2, end: 1.8, energy: 0.5 }],
+    });
+    vi.spyOn(clientRenderMod, 'renderVideoEditPlan').mockResolvedValue(new Blob(['flash-mp4'], { type: 'video/mp4' }));
+
+    const postedUrls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input: any, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === 'POST') postedUrls.push(url);
+      if (url.endsWith('/api/videos/transcribe')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              ok: true,
+              transcript: {
+                language: 'vi',
+                text: 'Xin chào',
+                segments: [{ start: 0.2, end: 1.8, text: 'Xin chào' }],
+              },
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/api/videos/templates')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              ok: true,
+              templates: [
+                {
+                  id: 'sach-gon',
+                  slug: 'sach-gon',
+                  name: 'Sạch & gọn',
+                  source: 'builtin',
+                  author_id: null,
+                  is_owner: false,
+                  visibility: 'public',
+                  config: { name: 'Sạch & gọn', color_grade: { contrast: 1.04 } },
+                },
+                {
+                  id: 'phu-de-nay-mau',
+                  slug: 'phu-de-nay-mau',
+                  name: 'Phụ đề nảy màu',
+                  source: 'builtin',
+                  author_id: null,
+                  is_owner: false,
+                  visibility: 'public',
+                  config: { name: 'Phụ đề nảy màu', color_grade: { contrast: 1.12 } },
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/api/videos/credits')) {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, balance: 500000 }), { status: 200 }));
+      }
+      if (url.includes('/api/media')) {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, media: [] }), { status: 200 }));
+      }
+      if (url.includes('/api/videos')) {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, jobs: [] }), { status: 200 }));
+      }
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+
+    const srcFile = new File(['raw-mp4'], 'clip.mp4', { type: 'video/mp4' });
+    render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} editSourceFile={srcFile} />);
+
+    expect(await screen.findByTestId('flash-live-preview')).toBeDefined();
+    expect((await screen.findByTestId('template-card-sach-gon')).className).toContain('selected');
+    fireEvent.click(screen.getByTestId('template-card-phu-de-nay-mau'));
+    expect(screen.getByTestId('template-card-phu-de-nay-mau').className).toContain('selected');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Custom Edit (Pro)' }));
+
+    expect(await screen.findByTestId('flash-edit-result')).toBeDefined();
+    expect(probeSpy).toHaveBeenCalledWith(srcFile, { includeAudioB64: false, includeKeyframes: false });
+    expect(postedUrls.some((u) => u.endsWith('/api/videos/transcribe'))).toBe(true);
+    expect(postedUrls.filter((u) => !u.endsWith('/api/videos/estimate') && !u.endsWith('/api/videos/transcribe'))).toEqual(
+      [],
+    );
+  });
+
+  test('loadFlashTranscript restores persisted transcript by file signature without re-calling /api/videos/transcribe', async () => {
+    localStorage.clear();
+    const { saveFlashTranscript, loadFlashTranscript } = await import('./videoEditDraft');
+    const file = new File(['raw-mp4'], 'clip.mp4', { type: 'video/mp4', lastModified: 1700000000000 });
+    const tr = { language: 'vi', text: 'Xin chào', segments: [{ start: 0, end: 1.5, text: 'Xin chào' }] };
+
+    saveFlashTranscript(file, tr);
+    expect(loadFlashTranscript(file)).toEqual(tr);
+
+    const otherFile = new File(['other'], 'other.mp4', { type: 'video/mp4', lastModified: 1700000000001 });
+    expect(loadFlashTranscript(otherFile)).toBeNull();
+  });

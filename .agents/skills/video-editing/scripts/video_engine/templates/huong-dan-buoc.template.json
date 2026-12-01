@@ -1,0 +1,54 @@
+{
+  "name": "Hướng dẫn từng bước",
+  "width": 720,
+  "height": 1280,
+  "fps": 24,
+  "loudnorm": true,
+  "theme": {
+    "bgTop": "#1e293b",
+    "bgBot": "#0f172a",
+    "cyan": "#0284c7"
+  },
+  "color_grade": {
+    "contrast": 1.1,
+    "saturation": 0.92,
+    "brightness": 0.03
+  },
+  "zoom": {
+    "kind": "punch",
+    "scale": 1.12,
+    "dur": 1.4,
+    "min_gap": 4.5,
+    "per_minute": 8
+  },
+  "sfx": {
+    "on_zoom": "pop",
+    "max": 5
+  },
+  "caption_look": "clean_lower",
+  "hook_card_style": {
+    "type": "text_box",
+    "variant": "box",
+    "bg_alpha": 0.92,
+    "bg_color": "#0284C7",
+    "text_color": "#FFFFFF",
+    "y": 180
+  },
+  "step_anchor_style": {
+    "type": "text_box",
+    "variant": "box",
+    "bg_alpha": 0.88,
+    "bg_color": "#0F172A",
+    "text_color": "#FFFFFF",
+    "stroke_color": "#38BDF8",
+    "y": 210
+  },
+  "subtitle_style": {
+    "color": "#FFFFFF",
+    "outline_color": "#000000",
+    "font_size": 44,
+    "margin_v": 180
+  },
+  "step_sfx": "pop",
+  "cta_sfx": "ding"
+}

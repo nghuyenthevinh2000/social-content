@@ -1,28 +1,65 @@
+import type { FlashTranscript } from './flashEditCompiler';
+
 const DRAFT_STORAGE_KEY = 'aibrand-video-edit-draft';
+const FLASH_TRANSCRIPT_KEY = 'aibrand-video-flash-transcript';
 const IDB_NAME = 'aibrand-video-edit-db';
 const IDB_STORE = 'files';
 const IDB_KEY = 'source';
+
+export function fileSignature(file: File): string {
+  return `${file.name}:${file.size}:${file.lastModified}`;
+}
+
+export function loadFlashTranscript(file: File): FlashTranscript | null {
+  try {
+    const raw = localStorage.getItem(FLASH_TRANSCRIPT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.key !== fileSignature(file)) return null;
+    const tr = parsed?.transcript;
+    if (!tr || typeof tr !== 'object') return null;
+    return tr as FlashTranscript;
+  } catch {
+    return null;
+  }
+}
+
+export function saveFlashTranscript(file: File | null, transcript: FlashTranscript | null): void {
+  try {
+    if (!file || !transcript) {
+      localStorage.removeItem(FLASH_TRANSCRIPT_KEY);
+      return;
+    }
+    localStorage.setItem(FLASH_TRANSCRIPT_KEY, JSON.stringify({ key: fileSignature(file), transcript }));
+  } catch {
+    // ignore storage quota / privacy mode errors
+  }
+}
+
+export type VideoEditMode = 'flash_edit' | 'pro_edit';
 
 export type VideoEditDraft = {
   prompt: string;
   referenceUrl: string;
   historyJobId: string | null;
   templateId: string | null;
+  editMode: VideoEditMode;
 };
 
 export function loadEditDraft(): VideoEditDraft {
   try {
     const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
-    if (!raw) return { prompt: '', referenceUrl: '', historyJobId: null, templateId: null };
+    if (!raw) return { prompt: '', referenceUrl: '', historyJobId: null, templateId: null, editMode: 'flash_edit' };
     const parsed = JSON.parse(raw);
     return {
       prompt: typeof parsed?.prompt === 'string' ? parsed.prompt : '',
       referenceUrl: typeof parsed?.referenceUrl === 'string' ? parsed.referenceUrl : '',
       historyJobId: typeof parsed?.historyJobId === 'string' ? parsed.historyJobId : null,
       templateId: typeof parsed?.templateId === 'string' ? parsed.templateId : null,
+      editMode: parsed?.editMode === 'pro_edit' ? 'pro_edit' : 'flash_edit',
     };
   } catch {
-    return { prompt: '', referenceUrl: '', historyJobId: null, templateId: null };
+    return { prompt: '', referenceUrl: '', historyJobId: null, templateId: null, editMode: 'flash_edit' };
   }
 }
 
@@ -61,10 +98,25 @@ export async function loadEditVideoFile(): Promise<File | null> {
       const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
       req.onsuccess = () => {
         const val = req.result;
-        resolve(val instanceof File ? val : null);
+        if (val instanceof File) {
+          resolve(val);
+        } else if (val instanceof Blob) {
+          resolve(new File([val], 'source.mp4', { type: val.type || 'video/mp4' }));
+        } else if (val && typeof val === 'object' && val.blob instanceof Blob) {
+          resolve(
+            new File([val.blob], typeof val.name === 'string' ? val.name : 'source.mp4', {
+              type: typeof val.type === 'string' && val.type ? val.type : val.blob.type || 'video/mp4',
+              lastModified: typeof val.lastModified === 'number' ? val.lastModified : Date.now(),
+            }),
+          );
+        } else {
+          resolve(null);
+        }
       };
       req.onerror = () => resolve(null);
       tx.oncomplete = () => db.close();
+      tx.onerror = () => db.close();
+      tx.onabort = () => db.close();
     } catch {
       db.close();
       resolve(null);
@@ -73,28 +125,53 @@ export async function loadEditVideoFile(): Promise<File | null> {
 }
 
 export async function saveEditVideoFile(file: File | null): Promise<void> {
+  let payload: { name: string; type: string; lastModified: number; blob: Blob } | null = null;
+  if (file) {
+    try {
+      const buf = await file.arrayBuffer();
+      const mime = file.type || 'video/mp4';
+      payload = {
+        name: file.name || 'source.mp4',
+        type: mime,
+        lastModified: file.lastModified || Date.now(),
+        blob: new Blob([buf], { type: mime }),
+      };
+    } catch {
+      payload = {
+        name: file.name || 'source.mp4',
+        type: file.type || 'video/mp4',
+        lastModified: file.lastModified || Date.now(),
+        blob: file,
+      };
+    }
+  }
   const db = await openVideoDb();
   if (!db) return;
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      try {
+        db.close();
+      } catch {
+        // ignore
+      }
+      resolve();
+    };
     try {
       const tx = db.transaction(IDB_STORE, 'readwrite');
       const store = tx.objectStore(IDB_STORE);
-      if (file) {
-        store.put(file, IDB_KEY);
+      if (payload) {
+        store.put(payload, IDB_KEY);
       } else {
         store.delete(IDB_KEY);
       }
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => {
-        db.close();
-        resolve();
-      };
+      tx.oncomplete = finish;
+      tx.onerror = finish;
+      tx.onabort = finish;
     } catch {
-      db.close();
-      resolve();
+      finish();
     }
   });
 }
@@ -102,6 +179,7 @@ export async function saveEditVideoFile(file: File | null): Promise<void> {
 export function clearEditDraft(): void {
   try {
     localStorage.removeItem(DRAFT_STORAGE_KEY);
+    localStorage.removeItem(FLASH_TRANSCRIPT_KEY);
   } catch {
     // ignore
   }

@@ -1172,6 +1172,63 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 _json(self, 500, {"error": str(exc)})
             return
+        if parsed.path == "/api/videos/transcribe":
+            user_id = self._user_id()
+            if not user_id:
+                _json(self, 401, {"error": "Yêu cầu đăng nhập để tạo phụ đề video."})
+                return
+            try:
+                import base64
+                import tempfile
+                from tools.app.backend.video_engine.edit import transcribe_client_audio
+                from tools.loop.viral_analyzer.video_research.transcriber.transcriber import extract_audio_ffmpeg
+
+                length = int(self.headers.get("Content-Length") or 0)
+                ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+                if length <= 0:
+                    _json(self, 400, {"error": "Thiếu dữ liệu âm thanh."})
+                    return
+
+                if ctype == "application/json":
+                    max_plan_bytes = 15 * 1024 * 1024
+                    if length > max_plan_bytes:
+                        _json(self, 413, {"error": "Dữ liệu âm thanh quá lớn (giới hạn 15MB)."})
+                        return
+                    body = json.loads(self.rfile.read(length).decode("utf-8"))
+                    audio_b64 = body.get("audio_b64")
+                    if not isinstance(audio_b64, str) or not audio_b64.strip():
+                        _json(self, 400, {"error": "Thiếu audio_b64."})
+                        return
+                    try:
+                        audio_bytes = base64.b64decode(audio_b64, validate=True)
+                    except Exception:
+                        _json(self, 400, {"error": "audio_b64 không hợp lệ."})
+                        return
+                    audio_format = (body.get("audio_format") or "wav").strip() or "wav"
+                    speech_segments = body.get("speech_segments") if isinstance(body.get("speech_segments"), list) else None
+                    transcript = transcribe_client_audio(
+                        audio_bytes,
+                        audio_format=audio_format,
+                        speech_segments=speech_segments,
+                    )
+                else:
+                    max_media_bytes = 250 * 1024 * 1024
+                    if length > max_media_bytes:
+                        _json(self, 413, {"error": "File video quá lớn (giới hạn 250MB)."})
+                        return
+                    raw_media = self.rfile.read(length)
+                    transcript = None
+                    with tempfile.TemporaryDirectory() as td:
+                        td_path = Path(td)
+                        src_file = td_path / "upload.mp4"
+                        wav_file = td_path / "audio.wav"
+                        src_file.write_bytes(raw_media)
+                        if extract_audio_ffmpeg(src_file, wav_file):
+                            transcript = transcribe_client_audio(wav_file.read_bytes(), audio_format="wav")
+                _json(self, 200, {"ok": True, "transcript": transcript})
+            except Exception as exc:
+                _json(self, 400, {"error": str(exc)})
+            return
         if parsed.path == "/api/videos/edit-plan":
             user_id = self._user_id()
             if not user_id:

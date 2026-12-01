@@ -30,6 +30,11 @@ ALLOWED_TEMPLATE_KEYS = {
     "punch_zoom_duration",
     "step_sfx",
     "cta_sfx",
+    "zoom",
+    "sfx",
+    "caption_look",
+    "music_duck_db",
+    "guide_md",
 }
 ALLOWED_SFX = {"pop", "ding", "whoosh"}
 STRIP_STYLE_KEYS = {
@@ -54,7 +59,7 @@ STRIP_STYLE_KEYS = {
     "hook_card",
 }
 _STYLE_DICT_KEYS = {"step_anchor_style", "hook_card_style", "cta_style", "subtitle_style"}
-_PRIMITIVE_DICT_KEYS = {"theme", "color_grade"}
+_PRIMITIVE_DICT_KEYS = {"theme", "color_grade", "zoom", "sfx"}
 
 
 def _sanitize_style_dict(val: dict) -> dict:
@@ -99,9 +104,15 @@ def sanitize_template_config(raw: Any) -> dict:
         elif k in ("width", "height", "fps"):
             if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
                 out[k] = int(v)
-        elif k in ("punch_zoom_scale", "punch_zoom_duration"):
+        elif k in ("punch_zoom_scale", "punch_zoom_duration", "music_duck_db"):
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 out[k] = float(v)
+        elif k == "caption_look":
+            if isinstance(v, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", v.strip()):
+                out[k] = v.strip()
+        elif k == "guide_md":
+            if isinstance(v, str) and v.strip():
+                out[k] = v.strip()[:4000]
         elif k == "loudnorm":
             if isinstance(v, bool):
                 out[k] = v

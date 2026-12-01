@@ -1,0 +1,38 @@
+{
+  "name": "Review sản phẩm",
+  "width": 720,
+  "height": 1280,
+  "fps": 24,
+  "loudnorm": true,
+  "theme": {
+    "bgTop": "#0f172a",
+    "bgBot": "#1e3a5f",
+    "cyan": "#0ea5e9"
+  },
+  "color_grade": {
+    "contrast": 1.12,
+    "saturation": 1.18,
+    "brightness": 0.06
+  },
+  "zoom": {
+    "kind": "push",
+    "scale": 1.14,
+    "dur": 2.0,
+    "min_gap": 4.0,
+    "per_minute": 8
+  },
+  "sfx": {
+    "on_zoom": "pop",
+    "max": 6
+  },
+  "caption_look": "boxed_highlight",
+  "music_duck_db": 9.0,
+  "subtitle_style": {
+    "border_style": 3,
+    "bg_color": "#0F172A",
+    "color": "#FFFFFF",
+    "font_size": 44,
+    "margin_v": 190
+  },
+  "cta_sfx": "ding"
+}

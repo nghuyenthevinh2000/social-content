@@ -488,7 +488,7 @@ def run_video_context(iterations: int, collector: BenchCollector) -> None:
         )
 
         # Real FFmpeg frame extraction benchmark (1s synthetic 360x640 clip)
-        from tools.loop.viral_analyzer.video_research.transcriber.local import ffmpeg_bin
+        from tools.loop.viral_analyzer.video_research.transcriber.transcriber import ffmpeg_bin
 
         ffmpeg_path = ffmpeg_bin() if shutil.which("ffmpeg") else ""
         sample_mp4 = tmp_path / "sample.mp4"

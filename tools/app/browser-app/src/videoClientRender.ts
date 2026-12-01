@@ -52,6 +52,7 @@ export async function canRenderVideoOnClient(): Promise<boolean> {
 export async function extractMonoAudioAndDecompose(
   file: File,
   maxDurationSec = 180,
+  includeAudioB64 = true,
 ): Promise<{ audio_b64: string | null; speech_segments: SpeechSegment[] }> {
   const AudioCtx =
     typeof AudioContext !== 'undefined'
@@ -65,7 +66,7 @@ export async function extractMonoAudioAndDecompose(
     const mono = mixToMonoPcm(decoded, maxDurationSec);
     if (mono.length === 0) return { audio_b64: null, speech_segments: [] };
     return {
-      audio_b64: encodeMonoWavBase64(mono, decoded.sampleRate),
+      audio_b64: includeAudioB64 ? encodeMonoWavBase64(mono, decoded.sampleRate) : null,
       speech_segments: detectSpeechSegments(mono, decoded.sampleRate),
     };
   } catch {
@@ -75,12 +76,17 @@ export async function extractMonoAudioAndDecompose(
   }
 }
 
-export async function probeAndExtractKeyframes(file: File): Promise<{
+export async function probeAndExtractKeyframes(
+  file: File,
+  opts?: { includeAudioB64?: boolean; includeKeyframes?: boolean },
+): Promise<{
   probe: ClientVideoProbe;
   keyframes_b64: string[];
   audio_b64: string | null;
   decomposition: VideoDecomposeResult;
 }> {
+  const includeAudioB64 = opts?.includeAudioB64 !== false;
+  const includeKeyframes = opts?.includeKeyframes !== false;
   const url = URL.createObjectURL(file);
   const video = document.createElement('video');
   video.muted = true;
@@ -123,12 +129,14 @@ export async function probeAndExtractKeyframes(file: File): Promise<{
         time: target,
         data: ctx.getImageData(0, 0, canvas.width, canvas.height).data,
       });
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
-      const b64 = dataUrl.split(',')[1];
-      if (b64) keyframes_b64.push(b64);
+      if (includeKeyframes) {
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        const b64 = dataUrl.split(',')[1];
+        if (b64) keyframes_b64.push(b64);
+      }
     }
 
-    const { audio_b64, speech_segments } = await extractMonoAudioAndDecompose(file);
+    const { audio_b64, speech_segments } = await extractMonoAudioAndDecompose(file, 180, includeAudioB64);
     const cuts = detectVisualCuts(sampledFrames);
     const decomposition = summarizeDecomposition(duration, speech_segments, cuts);
     return {
@@ -210,8 +218,15 @@ export function drawEffectsOnCanvas(
           ? [eff]
           : [];
       for (const w of windows) {
-        if (timeSec >= Number(w.start) && timeSec <= Number(w.end)) {
-          zoomScale = Math.max(zoomScale, Number(w.scale ?? 1.05));
+        const wStart = Number(w.start);
+        const wEnd = Number(w.end);
+        if (timeSec >= wStart && timeSec <= wEnd) {
+          const targetScale = Number(w.scale ?? 1.05);
+          const effectiveScale =
+            w.kind === 'push'
+              ? 1 + (targetScale - 1) * Math.min(1, Math.max(0, (timeSec - wStart) / Math.max(0.01, wEnd - wStart)))
+              : targetScale;
+          zoomScale = Math.max(zoomScale, effectiveScale);
           if (w.y_focus !== undefined) yFocus = Number(w.y_focus);
         }
       }
@@ -341,23 +356,53 @@ export function drawEffectsOnCanvas(
       );
       if (!active?.text) continue;
       const style = eff.style || {};
-      const fontSize = Number(eff.font_size ?? style.font_size ?? 44);
+      const look = String(eff.look || eff.caption_look || style.caption_look || 'clean_lower');
+      const baseFontSize = Number(eff.font_size ?? style.font_size ?? 44);
       const marginV = Number(eff.margin_v ?? style.margin_v ?? 180);
-      const uppercase = eff.uppercase ?? style.uppercase ?? false;
+      const uppercase = eff.uppercase ?? style.uppercase ?? (look === 'pop_karaoke' || look === 'news_bar');
       const outlineColor = eff.outline_color || style.outline_color || '#000000';
-      const fillColor = eff.color || style.color || '#FFFFFF';
+      const fillColor = eff.color || style.color || (look === 'pop_karaoke' ? '#FFE119' : '#FFFFFF');
       const text = uppercase ? String(active.text).toUpperCase() : String(active.text);
 
+      const popScale =
+        look === 'pop_karaoke' ? 1 + 0.12 * Math.exp(-Math.max(0, timeSec - Number(active.start)) * 12) : 1;
+      const fontSize = Math.round(baseFontSize * popScale);
+      const fontFamily =
+        look === 'pop_karaoke'
+          ? '"Anton", "Be Vietnam Pro", system-ui, sans-serif'
+          : '"Be Vietnam Pro", "Montserrat", system-ui, -apple-system, "Segoe UI", sans-serif';
+
       ctx.save();
-      ctx.font = `800 ${fontSize}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+      ctx.font = `800 ${fontSize}px ${fontFamily}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = Number(eff.outline_width ?? 8);
-      ctx.strokeStyle = outlineColor;
-      ctx.strokeText(text, outW / 2, outH - marginV, outW - 80);
-      ctx.fillStyle = fillColor;
-      ctx.fillText(text, outW / 2, outH - marginV, outW - 80);
+
+      if (look === 'news_bar') {
+        const barH = fontSize + 24;
+        const barY = outH - marginV - barH + 10;
+        ctx.fillStyle = style.bg_color || 'rgba(185, 28, 28, 0.92)';
+        ctx.fillRect(0, barY, outW, barH);
+        ctx.fillStyle = fillColor;
+        ctx.fillText(text, outW / 2, outH - marginV, outW - 80);
+      } else if (look === 'boxed_highlight' || style.border_style === 3) {
+        const textW = Math.min(outW - 80, ctx.measureText(text).width);
+        const padX = 20;
+        const padY = 10;
+        const boxW = textW + padX * 2;
+        const boxH = fontSize + padY * 2;
+        ctx.fillStyle = style.bg_color || 'rgba(15, 23, 42, 0.82)';
+        drawRoundedRect(ctx, (outW - boxW) / 2, outH - marginV - boxH + padY, boxW, boxH, 12);
+        ctx.fill();
+        ctx.fillStyle = fillColor;
+        ctx.fillText(text, outW / 2, outH - marginV, outW - 80);
+      } else {
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = Number(eff.outline_width ?? 8);
+        ctx.strokeStyle = outlineColor;
+        ctx.strokeText(text, outW / 2, outH - marginV, outW - 80);
+        ctx.fillStyle = fillColor;
+        ctx.fillText(text, outW / 2, outH - marginV, outW - 80);
+      }
       ctx.restore();
     }
   }

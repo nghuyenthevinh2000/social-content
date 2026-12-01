@@ -1,0 +1,38 @@
+{
+  "name": "Sạch & gọn",
+  "width": 720,
+  "height": 1280,
+  "fps": 24,
+  "loudnorm": true,
+  "theme": {
+    "bgTop": "#0f172a",
+    "bgBot": "#1e293b",
+    "cyan": "#38bdf8"
+  },
+  "color_grade": {
+    "contrast": 1.05,
+    "saturation": 1.04,
+    "brightness": 0.02
+  },
+  "zoom": {
+    "kind": "punch",
+    "scale": 1.1,
+    "dur": 1.6,
+    "min_gap": 5.0,
+    "per_minute": 6
+  },
+  "sfx": {
+    "on_zoom": null,
+    "max": 3
+  },
+  "caption_look": "clean_lower",
+  "music_duck_db": 10.0,
+  "subtitle_style": {
+    "color": "#FFFFFF",
+    "outline_color": "#000000",
+    "font_size": 44,
+    "margin_v": 180,
+    "uppercase": false
+  },
+  "step_sfx": "pop"
+}
