@@ -5,6 +5,16 @@ All notable changes to AIBrand (`tools/app`) are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-01
+
+### Added
+- Client-side `flash_edit` live `<canvas>` AutoCut preview with horizontally swipable talking-head presets, centered transcribing spinner, mute/unmute toggle, and MP4 download button (ADR-0006).
+- Cloud OpenAI-compatible ASR transcriber (`CloudTranscriber`) and waveform speech-burst caption alignment in `POST /api/videos/transcribe`.
+- `localStorage` + IndexedDB persistence for uploaded source video and `flash_edit` transcript across page reloads.
+
+### Fixed
+- Prevented `Home.tsx` `onAuthStateChanged` initial session restore from clearing the saved video edit draft and IndexedDB file.
+
 ## [0.1.1] - 2026-11-30
 
 ### Added
