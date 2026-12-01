@@ -941,9 +941,27 @@ class BackendTests(unittest.TestCase):
         self.assertNotEqual(exec_err.code, "GLASSER_MISSING_API_KEY")
 
         # Test ACP auth handling
+        from tools.app.backend.acp import ACPClient, ACPError
+
         a_err = handle_acp_error("ACP: auth required to proceed", agent_id="agy")
         self.assertEqual(a_err.code, "ACP_AUTH_REQUIRED")
+        self.assertIn("Google OAuth", a_err.message)
+        self.assertIn("host", a_err.suggestion)
         agg.add(a_err)
+
+        fake_client = ACPClient.__new__(ACPClient)
+        fake_client.command = ["agy", "acp"]
+        fake_client.timeout_sec = 5.0
+        fake_client._closed = False
+        fake_client._next_id = 0
+        fake_client._pending = {}
+        fake_client._pending_lock = __import__("threading").Lock()
+        fake_client._send = lambda payload: fake_client._pending[payload["id"]].put(
+            {"id": payload["id"], "error": {"code": -32000, "message": "Authentication required"}}
+        )
+        with self.assertRaises(ACPError) as acp_ctx:
+            fake_client.request("session/new", {"cwd": "."})
+        self.assertIn("agy Google OAuth", str(acp_ctx.exception))
 
         self.assertTrue(agg.has_errors())
         self.assertTrue(agg.has_category(ErrorCategory.GLASSER))

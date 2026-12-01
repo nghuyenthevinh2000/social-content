@@ -156,7 +156,15 @@ class ACPClient:
                 self._pending.pop(request_id, None)
         if "error" in message:
             error = message["error"]
-            raise ACPError(f"{method} lỗi {error.get('code')}: {error.get('message')}")
+            code = error.get("code")
+            msg = error.get("message")
+            is_agy = bool(self.command and Path(self.command[0]).name == "agy")
+            if is_agy and (code == -32000 or "auth" in str(msg or "").lower()):
+                raise ACPError(
+                    f"{method} lỗi {code}: {msg} — agy Google OAuth token is missing or expired; "
+                    "re-authenticate local `agy` on the host (never install or sign in inside the container)."
+                )
+            raise ACPError(f"{method} lỗi {code}: {msg}")
         return message.get("result", {})
 
     # -- protocol ------------------------------------------------------------

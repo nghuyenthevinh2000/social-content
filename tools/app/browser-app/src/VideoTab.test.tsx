@@ -1864,7 +1864,7 @@ test('renderVideoEditPlan falls back to direct audio copy when SFX transcoding d
   });
 
   const origCreateElement = document.createElement.bind(document);
-  vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
+  const createElSpy = vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
     if (tagName === 'canvas') {
       return { width: 0, height: 0, getContext: () => ({}) } as any;
     }
@@ -1887,18 +1887,21 @@ test('renderVideoEditPlan falls back to direct audio copy when SFX transcoding d
     expect(executeSpy).toHaveBeenCalledTimes(1);
     expect(blob.size).toBe(4);
   } finally {
+    createElSpy.mockRestore();
     vi.doUnmock('mediabunny');
     vi.resetModules();
   }
 });
 
 test('Copy Edit with editReferenceUrl omits auto-selected template_id from POST /api/videos/edit-plan', async () => {
+  const clientRenderMod = await import('./videoClientRender');
   const srcFile = new File(['dummy-mp4'], 'clip.mp4', { type: 'video/mp4' });
-  vi.spyOn(videoClientRender, 'canRenderVideoOnClient').mockResolvedValue(true);
-  vi.spyOn(videoClientRender, 'probeAndExtractKeyframes').mockResolvedValue({
-    probe: { width: 720, height: 1280, duration: 5, fps: 30, has_audio: true },
+  vi.spyOn(clientRenderMod, 'canRenderVideoOnClient').mockResolvedValue(true);
+  vi.spyOn(clientRenderMod, 'probeAndExtractKeyframes').mockResolvedValue({
+    probe: { width: 720, height: 1280, duration: 5, fps: 30, has_audio: true, cuts: [], speech_segments: [] },
     keyframes_b64: ['a2Y='],
     audio_b64: 'YXVk',
+    decomposition: { speech_segments: [], cuts: [], speech_duration_sec: 0, speaking_ratio: 0 },
   });
 
   let capturedBody: any = null;
@@ -1948,4 +1951,157 @@ test('Copy Edit with editReferenceUrl omits auto-selected template_id from POST 
   });
   expect(capturedBody.reference_video_url).toBe('https://www.facebook.com/reel/1155836323705111');
   expect(capturedBody.template_id).toBeUndefined();
+});
+
+test('clicking submit button inside Custom Pro Edit details preserves local saved flashTranscript', async () => {
+  localStorage.clear();
+  const { saveFlashTranscript, loadFlashTranscript } = await import('./videoEditDraft');
+  const clientRenderMod = await import('./videoClientRender');
+
+  const srcFile = new File(['raw-mp4'], 'clip.mp4', { type: 'video/mp4', lastModified: 1700000000000 });
+  const cachedTr = {
+    language: 'vi',
+    text: 'Xin chào mọi người',
+    segments: [{ start: 0.1, end: 1.5, text: 'Xin chào mọi người' }],
+  };
+  saveFlashTranscript(srcFile, cachedTr);
+
+  vi.spyOn(clientRenderMod, 'canRenderVideoOnClient').mockResolvedValue(true);
+  vi.spyOn(clientRenderMod, 'probeAndExtractKeyframes').mockResolvedValue({
+    probe: { width: 720, height: 1280, duration: 8, fps: 30, has_audio: true, cuts: [], speech_segments: [] },
+    keyframes_b64: ['ZmFrZQ=='],
+    audio_b64: null,
+    decomposition: { speech_segments: [], cuts: [], speech_duration_sec: 0, speaking_ratio: 0 },
+  });
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input: any, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/api/videos/edit-plan') && init?.method === 'POST') {
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, job: { id: 'vp_keep_tr', status: 'pending', job_type: 'edit_plan' } }), {
+          status: 201,
+        }),
+      );
+    }
+    if (url.includes('/api/videos/templates')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, templates: [] }), { status: 200 }));
+    }
+    if (url.includes('/api/videos/credits')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, balance: 500000 }), { status: 200 }));
+    }
+    if (url.includes('/api/media')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, media: [] }), { status: 200 }));
+    }
+    if (url.includes('/api/videos')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, jobs: [] }), { status: 200 }));
+    }
+    return Promise.resolve(new Response('{}', { status: 200 }));
+  });
+
+  const { container } = render(
+    <VideoTab user={mockUser} onOpenAuth={vi.fn()} editSourceFile={srcFile} editPrompt="Custom edit" />,
+  );
+  const detailsBtn = container.querySelector('section details > button') as HTMLButtonElement;
+  expect(detailsBtn).not.toBeNull();
+  fireEvent.click(detailsBtn);
+
+  await waitFor(() => {
+    expect(loadFlashTranscript(srcFile)).toEqual(cachedTr);
+  });
+});
+
+test('uploading a local video runs /api/videos/transcribe even if editMode was previously pro_edit', async () => {
+  localStorage.clear();
+  const clientRenderMod = await import('./videoClientRender');
+  vi.spyOn(clientRenderMod, 'extractMonoAudioAndDecompose').mockResolvedValue({
+    audio_b64: 'YXVk',
+    speech_segments: [{ start: 0, end: 1, energy: 0.5 }],
+  });
+
+  let transcribeCalled = 0;
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input: any, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/api/videos/transcribe') && init?.method === 'POST') {
+      transcribeCalled += 1;
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ ok: true, transcript: { language: 'vi', text: 'Xin chào', segments: [{ start: 0, end: 1, text: 'Xin chào' }] } }),
+          { status: 200 },
+        ),
+      );
+    }
+    if (url.includes('/api/videos/templates')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, templates: [] }), { status: 200 }));
+    }
+    if (url.includes('/api/videos/credits')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, balance: 500000 }), { status: 200 }));
+    }
+    if (url.includes('/api/media')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, media: [] }), { status: 200 }));
+    }
+    if (url.includes('/api/videos')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, jobs: [] }), { status: 200 }));
+    }
+    return Promise.resolve(new Response('{}', { status: 200 }));
+  });
+
+  const onEditModeChange = vi.fn();
+  const { container } = render(
+    <VideoTab user={mockUser} onOpenAuth={vi.fn()} editMode="pro_edit" onEditModeChange={onEditModeChange} />,
+  );
+  const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+  const file = new File(['dummy-mp4'], 'fresh.mp4', { type: 'video/mp4', lastModified: 1700000001234 });
+  fireEvent.change(input, { target: { files: [file] } });
+
+  await waitFor(() => {
+    expect(transcribeCalled).toBe(1);
+  });
+  expect(onEditModeChange).toHaveBeenCalledWith('flash_edit');
+});
+
+test('typing in Custom Pro Edit textarea keeps FlashPreviewPlayer live edits mounted', async () => {
+  localStorage.clear();
+  const { saveFlashTranscript } = await import('./videoEditDraft');
+  const origCreateObjectURL = URL.createObjectURL;
+  const origRevokeObjectURL = URL.revokeObjectURL;
+  URL.createObjectURL = vi.fn(() => 'blob:mock-local-video');
+  URL.revokeObjectURL = vi.fn();
+
+  try {
+    const srcFile = new File(['dummy-mp4'], 'clip.mp4', { type: 'video/mp4', lastModified: 1700000002222 });
+    saveFlashTranscript(srcFile, {
+      language: 'vi',
+      text: 'Xin chào',
+      segments: [{ start: 0.1, end: 1.2, text: 'Xin chào' }],
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input: any) => {
+      const url = String(input);
+      if (url.includes('/api/videos/templates')) {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, templates: [] }), { status: 200 }));
+      }
+      if (url.includes('/api/videos/credits')) {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, balance: 500000 }), { status: 200 }));
+      }
+      if (url.includes('/api/media')) {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, media: [] }), { status: 200 }));
+      }
+      if (url.includes('/api/videos')) {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, jobs: [] }), { status: 200 }));
+      }
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+
+    const { container } = render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} editSourceFile={srcFile} />);
+    expect(await screen.findByTestId('flash-live-preview')).toBeTruthy();
+
+    const textarea = container.querySelector('section details > textarea') as HTMLTextAreaElement;
+    expect(textarea).not.toBeNull();
+    fireEvent.change(textarea, { target: { value: 'Add bold yellow captions' } });
+
+    expect(screen.getByTestId('flash-live-preview')).toBeTruthy();
+  } finally {
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
+  }
 });

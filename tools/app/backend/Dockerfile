@@ -30,6 +30,8 @@ RUN if [ "$WITH_ASR" = "1" ]; then \
 RUN npm install -g @glasser-ai/cli@0.1.135 && npm cache clean --force
 
 # Dirs exist up front (app-owned) so credential files and the HF model cache volume can be mounted into them.
+# WARNING: Never install/download `agy` or sign in inside the container.
+# Always mount the local host `agy` binary + `~/.gemini` on Linux, and use `agy_host_bridge` on macOS.
 RUN useradd --create-home --uid 1000 app \
     && mkdir -p /home/app/.config/glasser /home/app/.local/share/opencode /home/app/.cache/huggingface \
     && chown -R app /home/app

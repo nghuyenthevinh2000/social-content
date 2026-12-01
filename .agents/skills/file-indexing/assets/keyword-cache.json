@@ -51,9 +51,9 @@
   ],
   "video": [
     "clip",
+    "footage",
     "media",
-    "phim",
-    "record"
+    "phim"
   ],
   "search": [
     "lookup",
@@ -68,15 +68,14 @@
     "hashtag"
   ],
   "tools": [
-    "tool",
     "utility",
-    "cli",
+    "script",
+    "helper",
     "công"
   ],
   "app": [
     "application",
     "client",
-    "webapp",
     "ứng",
     "dụng"
   ],
@@ -293,7 +292,7 @@
   "browser": [
     "web",
     "chrome",
-    "page",
+    "chromium",
     "trình",
     "duyệt"
   ],
@@ -344,8 +343,8 @@
   ],
   "edit": [
     "modify",
-    "update",
-    "change",
+    "cut",
+    "revise",
     "chỉnh",
     "sửa"
   ],
@@ -540,5 +539,50 @@
     "run",
     "công",
     "việc"
+  ],
+  "plan": [
+    "spec",
+    "outline",
+    "timeline",
+    "hoạch"
+  ],
+  "template": [
+    "preset",
+    "layout",
+    "pattern",
+    "mẫu"
+  ],
+  "id": [
+    "identifier",
+    "key",
+    "code"
+  ],
+  "reference": [
+    "source",
+    "sample",
+    "example",
+    "tham",
+    "chiếu"
+  ],
+  "url": [
+    "link",
+    "uri",
+    "address",
+    "đường",
+    "dẫn"
+  ],
+  "storage": [
+    "store",
+    "database",
+    "cache",
+    "lưu",
+    "trữ"
+  ],
+  "chat": [
+    "messag",
+    "conversation",
+    "thread",
+    "trò",
+    "chuyện"
   ]
 }

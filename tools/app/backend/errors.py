@@ -250,13 +250,22 @@ def handle_acp_error(
     lower = raw_text.lower()
 
     if "auth" in lower or "login" in lower:
+        is_agy = agent_id == "agy" or "agy" in lower
         app_err = AppError(
             category=ErrorCategory.ACP.value,
             code="ACP_AUTH_REQUIRED",
-            message=f"Harness '{agent_id or 'agent'}' yêu cầu đăng nhập",
+            message=(
+                "Harness 'agy' yêu cầu xác thực Google OAuth (token đã hết hạn hoặc chưa đăng nhập)."
+                if is_agy
+                else f"Harness '{agent_id or 'agent'}' yêu cầu đăng nhập"
+            ),
             severity=ErrorSeverity.ERROR.value,
             source=agent_id,
-            suggestion=f"Đăng nhập CLI cho harness '{agent_id}' rồi thử lại.",
+            suggestion=(
+                "Đăng nhập lại local `agy` trên máy host (không cài đặt hay đăng nhập `agy` trong container)."
+                if is_agy
+                else f"Đăng nhập CLI cho harness '{agent_id}' rồi thử lại."
+            ),
             details={"raw": raw_text},
         )
     elif "không tìm thấy harness" in lower or "not found" in lower:

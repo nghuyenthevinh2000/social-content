@@ -220,57 +220,114 @@ def _run_rea_decompose(video_path: Path, out_dir: Path, rea_bin: Path, timeout_s
     return res.returncode == 0 and (out_dir / "VIDEO.md").exists()
 
 
+def _extract_reference_keyframes(video_path: Path, out_dir: Path) -> Optional[Path]:
+    """Extract ffprobe metadata and 6 representative JPG frames when rea-video is unavailable."""
+    frames_dir = out_dir / "ref_frames"
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    ffprobe_bin = shutil.which("ffprobe") or "ffprobe"
+    ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
+    duration = 10.0
+    probe_summary: dict = {}
+    try:
+        probe_res = subprocess.run(
+            [
+                ffprobe_bin,
+                "-v", "quiet",
+                "-print_format", "json",
+                "-show_format",
+                "-show_streams",
+                str(video_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        raw_probe = json.loads(probe_res.stdout)
+        streams = raw_probe.get("streams", [])
+        v_stream = next((s for s in streams if s.get("codec_type") == "video"), {})
+        duration = max(1.0, float(raw_probe.get("format", {}).get("duration") or v_stream.get("duration") or 10.0))
+        probe_summary = {
+            "width": int(v_stream.get("width", 720)),
+            "height": int(v_stream.get("height", 1280)),
+            "duration": round(duration, 2),
+        }
+        (out_dir / "ref_probe.json").write_text(json.dumps(probe_summary, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+    for idx, frac in enumerate((0.10, 0.25, 0.40, 0.55, 0.70, 0.85)):
+        ts = max(0.0, round(duration * frac, 2))
+        subprocess.run(
+            [
+                ffmpeg_bin, "-y", "-v", "error",
+                "-ss", f"{ts:.2f}",
+                "-i", str(video_path),
+                "-vframes", "1",
+                str(frames_dir / f"ref_{idx}.jpg"),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    return out_dir if (frames_dir / "ref_0.jpg").exists() else None
+
+
 def _prepare_reference_decompose(
     reference_video_url: str,
-    rea_bin: Path,
+    rea_bin: Optional[Path] = None,
     cache_root: Path = REF_CACHE_ROOT,
 ) -> Optional[Path]:
-    """Download, trim to 25s, and decompose reference video with URL-hash caching."""
+    """Download, trim to 25s, and decompose reference video (with ffmpeg keyframe fallback) with URL-hash caching."""
     cache_dir = ref_cache_dir(reference_video_url, cache_root)
     out_dir = cache_dir / "out"
     if (out_dir / "VIDEO.md").exists() and (out_dir / "breakdown.json").exists():
+        return out_dir
+    if rea_bin is None and (out_dir / "ref_frames" / "ref_0.jpg").exists():
         return out_dir
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     ref_mp4 = cache_dir / "source.mp4"
     ref_clip = cache_dir / "clip_25s.mp4"
 
-    yt_dlp_bin = shutil.which("yt-dlp") or "yt-dlp"
-    dl = subprocess.run(
-        [
-            yt_dlp_bin,
-            "-o",
-            str(ref_mp4),
-            "-f",
-            "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-            "--merge-output-format",
-            "mp4",
-            reference_video_url,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    if dl.returncode != 0 or not ref_mp4.exists():
-        try:
-            from tools.loop.viral_analyzer.video_research.collect import download_video_stream
+    if not ref_mp4.exists() or ref_mp4.stat().st_size == 0:
+        yt_dlp_bin = shutil.which("yt-dlp") or "yt-dlp"
+        dl = subprocess.run(
+            [
+                yt_dlp_bin,
+                "-o",
+                str(ref_mp4),
+                "-f",
+                "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+                "--merge-output-format",
+                "mp4",
+                reference_video_url,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if dl.returncode != 0 or not ref_mp4.exists():
+            try:
+                from tools.loop.viral_analyzer.video_research.collect import download_video_stream
 
-            if not download_video_stream(reference_video_url, ref_mp4, is_reel_page=True):
+                if not download_video_stream(reference_video_url, ref_mp4, is_reel_page=True):
+                    return None
+            except Exception:
                 return None
-        except Exception:
-            return None
 
-    ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
-    trim = subprocess.run(
-        [ffmpeg_bin, "-y", "-i", str(ref_mp4), "-t", "25", "-c", "copy", str(ref_clip)],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    target = ref_clip if trim.returncode == 0 and ref_clip.exists() else ref_mp4
-    if _run_rea_decompose(target, out_dir, rea_bin):
+    if not ref_clip.exists() or ref_clip.stat().st_size == 0:
+        ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
+        subprocess.run(
+            [ffmpeg_bin, "-y", "-i", str(ref_mp4), "-t", "25", "-c", "copy", str(ref_clip)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    target = ref_clip if ref_clip.exists() and ref_clip.stat().st_size > 0 else ref_mp4
+    if rea_bin is not None and _run_rea_decompose(target, out_dir, rea_bin):
         return out_dir
-    return None
+    return _extract_reference_keyframes(target, out_dir)
 
 
 def _materialize_client_prep(
@@ -339,7 +396,13 @@ def build_video_edit_acp_prompt(
     ])
 
     if reference_video_url:
-        if ref_out_dir is not None:
+        if ref_out_dir is not None and (ref_out_dir / "ref_frames").is_dir() and not (ref_out_dir / "VIDEO.md").exists():
+            lines.extend([
+                f"Reference video ({reference_video_url}) keyframes are ALREADY extracted at `{ref_out_dir}/ref_frames/` (and metadata at `{ref_out_dir}/ref_probe.json`).",
+                f"Step 1 — Inspect `{ref_out_dir}/ref_frames/ref_*.jpg` directly to replicate the reference reel's exact visual style (caption font/color/outline/box/position, hook card, color grade, zoom/pacing). Do NOT re-download or run `rea-video` on the reference video.",
+                "",
+            ])
+        elif ref_out_dir is not None:
             lines.extend([
                 f"Reference video ({reference_video_url}) is ALREADY decomposed at `{ref_out_dir}`.",
                 f"Step 1 — Read `{ref_out_dir}/VIDEO.md` and `{ref_out_dir}/breakdown.json` (and `{ref_out_dir}/packaging/` if present) to extract the edit style (cuts, pacing, captions, hook card, zoom, color grade). Do NOT re-download or re-run `rea-video` on the reference video.",
@@ -370,7 +433,7 @@ def build_video_edit_acp_prompt(
             f"  - Dimensions: {probe.get('width')}x{probe.get('height')}, {probe.get('fps')} fps, {probe.get('duration')}s, has_audio={probe.get('has_audio')}",
             f"  - Sample keyframes: `{frames_dir}` (`f_0.jpg`, `f_1.jpg`, `f_2.jpg`)",
             f"  - Speech transcript: `{transcript_path}`" if transcript_path else "  - Speech transcript: none (no audio or skipped)",
-            "Step 2 — Inspect the sample keyframes and read the transcript JSON to align edits with speech and safe zones. Do NOT re-run `rea-video`, `ffprobe`, WAV extraction, or `faster_whisper` on the user source video.",
+            "Step 2 — Inspect the sample keyframes and read the transcript JSON to align edits with speech and safe zones. Include a `subtitles` effect using the timed `segments` from `user_transcript.json` unless the user explicitly asks to omit captions. Do NOT re-run `rea-video`, `ffprobe`, WAV extraction, or `faster_whisper` on the user source video.",
             "",
         ])
     elif user_out_ready:
@@ -459,7 +522,7 @@ def edit_video(
             user_fut = pool.submit(_prepare_user_source, source_video_path, run_dir, editor_py)
             ref_fut = (
                 pool.submit(_prepare_reference_decompose, resolved_ref, rea_bin)
-                if (resolved_ref and rea_bin is not None)
+                if resolved_ref
                 else None
             )
             try:
@@ -795,7 +858,7 @@ def plan_edit_video(
             )
             ref_fut = (
                 pool.submit(_prepare_reference_decompose, resolved_ref, rea_bin)
-                if (resolved_ref and rea_bin is not None)
+                if resolved_ref
                 else None
             )
             if user_fut is not None:
@@ -844,4 +907,30 @@ def plan_edit_video(
         raise RuntimeError(f"edit_config.json must be an object with an 'effects' list: {edit_config_path}")
     cfg.pop("input_video", None)
     cfg.pop("output_video", None)
+
+    # Safety net: if a speech transcript exists and ACP omitted subtitles, inject paced subtitles from transcript.
+    tr_segs = (transcript or {}).get("segments") if isinstance(transcript, dict) else None
+    has_subtitles = any(
+        isinstance(e, dict) and str(e.get("type") or "").lower() in ("subtitles", "captions")
+        for e in cfg["effects"]
+    )
+    prompt_lower = (prompt or "").lower()
+    omit_subs = any(tok in prompt_lower for tok in ("no caption", "no subtitle", "không phụ đề", "bỏ phụ đề"))
+    if isinstance(tr_segs, list) and tr_segs and not has_subtitles and not omit_subs:
+        sub_eff: dict = {
+            "type": "subtitles",
+            "items": [
+                {"start": float(s.get("start", 0.0)), "end": float(s.get("end", 0.0)), "text": str(s.get("text", "")).strip()}
+                for s in tr_segs
+                if isinstance(s, dict) and str(s.get("text", "")).strip()
+            ],
+        }
+        if isinstance(template, dict):
+            if template.get("caption_look"):
+                sub_eff["look"] = template["caption_look"]
+            if isinstance(template.get("subtitle_style"), dict):
+                sub_eff["style"] = dict(template["subtitle_style"])
+        if sub_eff["items"]:
+            cfg["effects"].append(sub_eff)
+
     return cfg

@@ -1069,8 +1069,16 @@ def test_run_job_ignores_template_when_reference_video_url_is_set(monkeypatch, t
     monkeypatch.setattr(jobs_mod.blobs, "get", lambda key: json.dumps({"probe": {"width": 720, "height": 1280}}).encode("utf-8"))
     monkeypatch.setattr(jobs_mod.blobs, "put", lambda *a, **kw: None)
 
-    store = type("S", (), {"mark_completed": lambda self, *a, **kw: None, "mark_failed": lambda self, *a, **kw: None})()
-    runner = jobs_mod.VideoJobRunner(store=store, media_store=None, generator=None, editor=None, planner=fake_planner)
+    store = type(
+        "S",
+        (),
+        {
+            "mark_completed": lambda self, *a, **kw: None,
+            "mark_failed": lambda self, *a, **kw: None,
+            "claim_next_pending": lambda self, *a, **kw: None,
+        },
+    )()
+    runner = jobs_mod.VideoRunner(store=store, media_store=None, generator=None, editor=None, planner=fake_planner)
     runner._run_job({
         "id": "job_ref_1",
         "user_id": "u1",

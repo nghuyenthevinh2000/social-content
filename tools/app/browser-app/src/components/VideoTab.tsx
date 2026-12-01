@@ -354,10 +354,8 @@ export function VideoTab({
       flashTranscriptCacheRef.current = null;
       return;
     }
-    if (effectiveEditMode === 'flash_edit') {
-      void ensureFlashTranscript(localVideoFile);
-    }
-  }, [localVideoFile, effectiveEditMode]);
+    void ensureFlashTranscript(localVideoFile);
+  }, [localVideoFile]);
 
   useEffect(() => {
     if (effectiveEditMode === 'flash_edit' && localVideoFile && templates.length > 0 && !selectedTemplateId) {
@@ -408,6 +406,7 @@ export function VideoTab({
   const clearEditSource = () => {
     setLocalVideoFile(null);
     setSelectedHistoryJobId(null);
+    setEditMode('flash_edit');
     saveFlashTranscript(null, null);
   };
 
@@ -879,6 +878,7 @@ export function VideoTab({
         setEditPrompt('');
         setEditReferenceUrl('');
         setSelectedTemplateId(null);
+        setEditMode('flash_edit');
         setNotice({ type: 'success', text: m.edit.createdNotice });
         if (res.job) {
           setJobs((prev) => [res.job!, ...prev.filter((j) => j.id !== res.job!.id)]);
@@ -1134,7 +1134,7 @@ export function VideoTab({
                       {m.edit.clearSource}
                     </button>
                   </div>
-                  {effectiveEditMode === 'flash_edit' && localVideoUrl ? (
+                  {editMode === 'flash_edit' && !editReferenceUrl.trim() && localVideoUrl ? (
                     <>
                       <FlashPreviewPlayer
                         srcUrl={localVideoUrl}
@@ -1170,6 +1170,7 @@ export function VideoTab({
                         if (file) {
                           setLocalVideoFile(file);
                           setSelectedHistoryJobId(null);
+                          setEditMode('flash_edit');
                           setNotice(null);
                         }
                       }}
