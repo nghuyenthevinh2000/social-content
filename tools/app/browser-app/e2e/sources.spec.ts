@@ -72,11 +72,11 @@ test('library adds channels via the backend and runs from the library only', asy
   await page.getByRole('button', { name: '+ Tạo chủ đề' }).click();
   await expect(page.locator('.topic-accordion')).toHaveCount(3);
 
-  // Run all → switches to analyzer
-  await page.getByRole('button', { name: /Chạy tất cả \(2 chủ đề\)/ }).click();
+  // Run topic → switches to analyzer
+  await page.getByRole('button', { name: 'Chạy chủ đề Mẹ chồng - nàng dâu' }).click();
   await expect(page.getByRole('tab', { name: /Phân tích/ })).toHaveAttribute('aria-selected', 'true');
   await expect.poll(() => jobPayload).not.toBeNull();
-  expect(jobPayload!.sheets.map((s) => s.name)).toEqual(['Mẹ chồng - nàng dâu', 'Ẩm thực']);
+  expect(jobPayload!.sheets.map((s) => s.name)).toEqual(['Mẹ chồng - nàng dâu']);
 });
 
 test('topics section is collapsible and saved reels container renders', async ({ page }) => {
@@ -122,9 +122,7 @@ test('topics section is collapsible and saved reels container renders', async ({
 
   await page.goto('/');
 
-  // Run all button is visible on top of topics section
-  const runAllBtn = page.getByRole('button', { name: /Chạy tất cả \(1 chủ đề\)/ });
-  await expect(runAllBtn).toBeVisible();
+  await expect(page.locator('.topics-panel > button')).toHaveCount(0);
 
   // Topics section collapsible toggle
   const topicsHead = page.locator('.topics-panel .collapsible-head');

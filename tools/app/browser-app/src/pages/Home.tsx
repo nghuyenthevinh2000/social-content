@@ -1,5 +1,12 @@
 import { IonContent, IonFooter, IonHeader, IonIcon, IonPage, IonToast } from '@ionic/react';
-import { analyticsOutline, libraryOutline, personCircleOutline, refreshOutline, videocamOutline } from 'ionicons/icons';
+import {
+  analyticsOutline,
+  libraryOutline,
+  notificationsOutline,
+  personCircleOutline,
+  refreshOutline,
+  videocamOutline,
+} from 'ionicons/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
@@ -19,6 +26,7 @@ import { BRAND_PROFILE_KEY, cacheBrandProfile } from '../brandProfile';
 import { AnalyzerTab } from '../components/AnalyzerTab';
 import { AuthModal } from '../components/AuthModal';
 import { BrandPanel } from '../components/BrandPanel';
+import { DailyNotificationsPanel } from '../components/DailyNotificationsPanel';
 import { MediaPanel } from '../components/MediaPanel';
 import { Tour, type TourStep } from '../components/Tour';
 import { VideoTab, type VideoMode } from '../components/VideoTab';
@@ -415,6 +423,7 @@ const Home: React.FC = () => {
   const [user, setUser] = useState<User | null>(auth.currentUser);
   const [authReady, setAuthReady] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showNotificationsModal, setShowNotificationsModal] = useState(false);
   // Seen-flag is per account: tour always shows unless the user marks "Đã rõ hướng dẫn" in Profile.
   const [tourDismissed, setTourDismissed] = useState(false);
   const [tourView, setTourView] = useState<'chat' | 'history' | null>(null);
@@ -448,7 +457,7 @@ const Home: React.FC = () => {
 
   const tourKey = user ? scopedKey(STORAGE_KEYS.tourDone, user.uid, '-') : '';
   const tourDone = Boolean(tourKey && readString(tourKey));
-  const showTour = !!user && !tourDismissed && !tourDone;
+  const showTour = !!user && !tourDismissed && !tourDone && !query.get('job_id');
   const visibleHistory = showTour
     ? [tourDemoSummary, tourDemoKeywordSummary, tourDemoProfileSummary, ...history]
     : history;
@@ -673,6 +682,7 @@ const Home: React.FC = () => {
   const [fbName, setFbName] = useState<string | null | undefined>(undefined);
   const [linkCode, setLinkCode] = useState<{ command: string; page_id: string } | null>(null);
   const [generatingLinkCode, setGeneratingLinkCode] = useState(false);
+  const [reopenNotificationsAfterLink, setReopenNotificationsAfterLink] = useState(false);
 
   function resetUserSessionState() {
     setTourDismissed(false);
@@ -982,8 +992,15 @@ const Home: React.FC = () => {
           stopped = true;
           fetchHistory();
         }
-      } catch {
+      } catch (err) {
         stopped = true;
+        const status = (err as { status?: number })?.status;
+        if (query.get('job_id') === jobId && (status === 401 || status === 403 || status === 404)) {
+          resetUserSessionState();
+          void signOut(auth);
+          setShowAuthModal(true);
+          return;
+        }
         selectJob(null);
       }
     };
@@ -1015,7 +1032,29 @@ const Home: React.FC = () => {
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid, hasRunningInHistory]);
-  const runnable = topics.filter((t) => t.targets.length > 0);
+
+  useEffect(() => {
+    if (!user || !linkCode) return;
+    let ignore = false;
+    const timer = window.setInterval(() => {
+      apiJson<{ ok: boolean; linked: boolean; fb_name?: string; pending_link?: boolean }>('/api/facebook/status')
+        .then((data) => {
+          if (ignore || !data.linked || data.pending_link) return;
+          setLinkCode(null);
+          setFbName(data.fb_name || 'Messenger');
+          setNotice({ type: 'success', text: t.library.messengerLinkedNotice });
+          if (reopenNotificationsAfterLink) {
+            setReopenNotificationsAfterLink(false);
+            setShowNotificationsModal(true);
+          }
+        })
+        .catch(() => {});
+    }, 2000);
+    return () => {
+      ignore = true;
+      window.clearInterval(timer);
+    };
+  }, [user, linkCode, reopenNotificationsAfterLink, t.library.messengerLinkedNotice]);
   const totalChannels = topics.reduce((acc, t) => acc + t.targets.length, 0);
 
   const visibleTopics = useMemo(
@@ -1520,16 +1559,6 @@ const Home: React.FC = () => {
               </section>
 
               <section className="panel topics-panel">
-                <button
-                  className="ghost"
-                  type="button"
-                  onClick={() => run(runnable, t.library.allTopicsFilename)}
-                  disabled={blocked || runnable.length === 0}
-                  style={{ width: '100%', marginBottom: 'var(--space-3)' }}
-                >
-                  {running ? t.library.runningBtn : t.library.runAllBtn(runnable.length)}
-                </button>
-
                 <div
                   className="panel-head collapsible-head"
                   role="button"
@@ -1546,7 +1575,21 @@ const Home: React.FC = () => {
                     <h2>{t.library.topicsTitle}</h2>
                     <span className="muted count">{t.library.topicsCount(topics.length, totalChannels)}</span>
                   </div>
-                  <span className={`store-toggle-icon ${!topicsCollapsed ? 'open' : ''}`} aria-hidden="true" />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+                    <button
+                      type="button"
+                      className="ghost small topics-notify-btn"
+                      aria-label={t.notifications.title}
+                      title={t.notifications.title}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowNotificationsModal(true);
+                      }}
+                    >
+                      <IonIcon icon={notificationsOutline} aria-hidden="true" />
+                    </button>
+                    <span className={`store-toggle-icon ${!topicsCollapsed ? 'open' : ''}`} aria-hidden="true" />
+                  </div>
                 </div>
 
                 {!topicsCollapsed && (
@@ -1586,21 +1629,6 @@ const Home: React.FC = () => {
                               >
                                 ▶
                               </button>
-                              {!isDemoTopic && (
-                                <button
-                                  type="button"
-                                  className="channel-del-btn"
-                                  aria-label={t.library.deleteTopicAria(topic.name)}
-                                  title={t.library.deleteTopicTitle}
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    postJson('/api/sources/topics/delete', { slug: topic.slug });
-                                  }}
-                                >
-                                  ✕
-                                </button>
-                              )}
                             </summary>
 
                             <div className="accordion-body">
@@ -1977,8 +2005,32 @@ const Home: React.FC = () => {
 
       <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
 
+      <DailyNotificationsPanel
+        isOpen={showNotificationsModal}
+        onClose={() => setShowNotificationsModal(false)}
+        topics={topics}
+        fbName={fbName}
+        generatingLinkCode={generatingLinkCode}
+        onLinkMessenger={() => {
+          setShowNotificationsModal(false);
+          setReopenNotificationsAfterLink(true);
+          handleGenerateLinkCode();
+        }}
+        onOpenJob={(id) => {
+          switchTab('analyzer');
+          selectJob(id);
+        }}
+        demoTopicSlug={TOUR_DEMO_TOPIC_SLUG}
+      />
+
       {linkCode && (
-        <div className="payment-backdrop" onClick={() => setLinkCode(null)}>
+        <div
+          className="payment-backdrop"
+          onClick={() => {
+            setLinkCode(null);
+            setReopenNotificationsAfterLink(false);
+          }}
+        >
           <div
             className="payment-sheet"
             role="dialog"
@@ -1994,7 +2046,10 @@ const Home: React.FC = () => {
                 type="button"
                 className="payment-close-btn"
                 aria-label={t.common.close}
-                onClick={() => setLinkCode(null)}
+                onClick={() => {
+                  setLinkCode(null);
+                  setReopenNotificationsAfterLink(false);
+                }}
               >
                 ✕
               </button>

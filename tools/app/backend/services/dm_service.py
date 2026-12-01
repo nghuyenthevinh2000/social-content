@@ -20,6 +20,7 @@ import string
 import sys
 import time
 from typing import Any, Dict, List, Optional
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -70,32 +71,54 @@ def get_credentials() -> tuple[str, str]:
     return page_id, token
 
 
-def send_messenger_reply(page_id: str, access_token: str, recipient_psid: str, text: str) -> bool:
+def send_messenger_reply(
+    page_id: str,
+    access_token: str,
+    recipient_psid: str,
+    text: str,
+    proactive: bool = False,
+) -> bool:
     """Send an automated confirmation or notification reply back to the user via Messenger."""
     if not access_token or not recipient_psid:
         return False
     url = f"https://graph.facebook.com/v27.0/{page_id}/messages"
-    payload = json.dumps({
-        "recipient": {"id": recipient_psid},
-        "message": {"text": text},
-        "messaging_type": "RESPONSE",
-    }).encode("utf-8")
+    attempts: List[Dict[str, Any]] = [
+        {"recipient": {"id": recipient_psid}, "message": {"text": text}, "messaging_type": "RESPONSE"}
+    ]
+    if proactive:
+        attempts.append({
+            "recipient": {"id": recipient_psid},
+            "message": {"text": text},
+            "messaging_type": "MESSAGE_TAG",
+            "tag": "ACCOUNT_UPDATE",
+        })
 
-    req = urllib.request.Request(
-        url,
-        data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {access_token}",
-            "User-Agent": "SocialContentBot/1.0",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return resp.status == 200
-    except Exception as exc:
-        logger.warning("Failed to send Messenger reply to %s: %s", recipient_psid, exc)
-        return False
+    for body in attempts:
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(body).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {access_token}",
+                "User-Agent": "SocialContentBot/1.0",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if resp.status == 200:
+                    return True
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace")
+            logger.warning(
+                "Failed to send Messenger reply (%s) to %s: HTTP %s %s",
+                body["messaging_type"],
+                recipient_psid,
+                exc.code,
+                err_body,
+            )
+        except Exception as exc:
+            logger.warning("Failed to send Messenger reply (%s) to %s: %s", body["messaging_type"], recipient_psid, exc)
+    return False
 
 
 def find_user_by_psid(psid: str) -> Optional[str]:

@@ -327,9 +327,35 @@ def run_job(job: Dict[str, Any]) -> None:
             final_status = "failed" if all_failed else "completed"
             STORE.update(job_id, status=final_status, current_sheet=None, finished_at=now_iso())
             STORE.log(job_id, "Job thất bại." if all_failed else "Hoàn tất toàn bộ sheet.")
+            if options.get("notification_id") and job.get("user_id"):
+                try:
+                    from tools.app.backend.notifications import notify_job_completed
+
+                    notify_job_completed(
+                        job_id,
+                        job["user_id"],
+                        final_status,
+                        options["notification_id"],
+                        options.get("notify_topic_name") or job.get("filename") or "",
+                    )
+                except Exception:
+                    pass
         except Exception as exc:  # keep the job inspectable on unexpected failure
             STORE.update(job_id, status="failed", finished_at=now_iso(), current_sheet=None)
             STORE.log(job_id, f"Lỗi job: {exc}")
+            if options.get("notification_id") and job.get("user_id"):
+                try:
+                    from tools.app.backend.notifications import notify_job_completed
+
+                    notify_job_completed(
+                        job_id,
+                        job["user_id"],
+                        "failed",
+                        options["notification_id"],
+                        options.get("notify_topic_name") or job.get("filename") or "",
+                    )
+                except Exception:
+                    pass
 
 
 _ACTION_BY_JOB_KIND = {

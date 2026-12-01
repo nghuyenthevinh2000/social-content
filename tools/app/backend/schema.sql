@@ -228,3 +228,25 @@ CREATE TABLE IF NOT EXISTS dm_processed_messages (
     message_id TEXT PRIMARY KEY,
     processed_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS daily_notifications (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    topic_slug TEXT NOT NULL,
+    topic_name TEXT NOT NULL DEFAULT '',
+    notify_time TEXT NOT NULL,
+    timezone_offset_min INTEGER NOT NULL DEFAULT 420,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    last_run_date TEXT,
+    last_job_id TEXT,
+    last_notified_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (user_id, topic_slug)
+);
+ALTER TABLE daily_notifications ADD COLUMN IF NOT EXISTS topic_slug TEXT NOT NULL DEFAULT '';
+ALTER TABLE daily_notifications DROP COLUMN IF EXISTS channel_url;
+ALTER TABLE daily_notifications DROP COLUMN IF EXISTS channel_name;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_daily_notifications_user_topic ON daily_notifications (user_id, topic_slug);
+CREATE INDEX IF NOT EXISTS idx_daily_notifications_enabled ON daily_notifications (enabled);
+CREATE INDEX IF NOT EXISTS idx_daily_notifications_user ON daily_notifications (user_id);

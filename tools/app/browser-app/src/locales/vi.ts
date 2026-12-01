@@ -226,9 +226,6 @@ export const vi = {
     importBtn: 'Nạp',
     importSuccess: 'Đã nạp vào thư viện.',
     loadError: (msg: string): string => `Không tải được thư viện: ${msg}`,
-    runAllBtn: (count: number): string => `▶ Chạy tất cả (${count} chủ đề)`,
-    runningBtn: 'Đang chạy…',
-    allTopicsFilename: 'Tất cả chủ đề',
     topicsTitle: 'Chủ đề',
     topicsCount: (topics: number, channels: number): string => `${topics} chủ đề · ${channels} kênh`,
     searchPlaceholder: 'Tìm chủ đề, kênh, link…',
@@ -281,6 +278,7 @@ export const vi = {
     copyCommand: (cmd: string): string => `Sao chép ${cmd}`,
     copiedCommand: (cmd: string): string => `Đã sao chép ${cmd}`,
     openMessenger: 'Mở Messenger ↗',
+    messengerLinkedNotice: 'Đã liên kết Facebook Messenger thành công!',
     stopBtn: 'Dừng',
   },
   analyzer: {
@@ -639,6 +637,22 @@ export const vi = {
       disableTourText:
         'Bấm "Đã rõ hướng dẫn" tại đây để tắt hướng dẫn tự động cho các lần mở sau (có thể bật lại bất cứ lúc nào).',
     },
+  },
+  notifications: {
+    title: 'Thông báo phân tích hằng ngày',
+    subtitle: 'Tự động chạy phân tích chủ đề mỗi ngày và gửi link kết quả qua Facebook DM.',
+    linkMessengerPrompt: 'Liên kết Facebook Messenger để nhận thông báo kết quả hằng ngày.',
+    topicLabel: 'Chọn chủ đề phân tích',
+    noTopicsHint: 'Tạo chủ đề có ít nhất một kênh để bật thông báo hằng ngày.',
+    timeLabel: 'Giờ gửi hằng ngày',
+    saveBtn: 'Lưu lịch',
+    savingBtn: 'Đang lưu…',
+    enabledLabel: 'Đang bật',
+    pausedLabel: 'Tạm dừng',
+    viewLatestBtn: 'Xem kết quả gần nhất',
+    deleteAria: (name: string): string => `Xoá lịch thông báo ${name}`,
+    savedNotice: 'Đã lưu lịch thông báo hằng ngày.',
+    emptyList: 'Chưa có lịch thông báo nào.',
   },
 };
 

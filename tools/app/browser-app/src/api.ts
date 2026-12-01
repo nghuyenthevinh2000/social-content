@@ -50,7 +50,9 @@ export async function apiJson<T = any>(input: string, init?: RequestInit): Promi
       (res.status === 502 || res.status === 504
         ? apiMsg.backendUnreachable
         : apiMsg.serverError(res.status, res.statusText));
-    throw new Error(message);
+    const err = new Error(message) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
   return (data ?? {}) as T;
 }

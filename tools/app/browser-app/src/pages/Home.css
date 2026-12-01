@@ -1213,3 +1213,109 @@
   min-width: 0;
 }
 
+.ghost.small.topics-notify-btn,
+.topics-notify-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  min-height: var(--control-sm);
+  padding: 0;
+  line-height: 1;
+}
+
+.daily-notifications-modal {
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+.daily-notifications-modal .payment-subtext {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.daily-notify-alert {
+  margin: 0 0 var(--space-3);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.daily-notify-form {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.daily-notify-select {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: var(--control-sm);
+  min-height: var(--control-sm);
+  padding: 0 var(--space-2);
+}
+
+.daily-notify-time {
+  flex: 0 0 auto;
+  width: fit-content;
+  min-width: 0;
+  height: var(--control-sm);
+  min-height: var(--control-sm);
+  padding: 0 var(--space-2);
+}
+
+.daily-notify-submit {
+  flex: 0 0 auto;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  min-height: var(--control-sm);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-md);
+  line-height: 1;
+}
+
+.topics-notify-btn ion-icon,
+.daily-notify-submit ion-icon,
+.daily-notifications-modal .payment-sheet-title ion-icon {
+  width: 20px;
+  height: 20px;
+  font-size: var(--text-xl);
+}
+
+.daily-notify-feedback {
+  margin: var(--space-2) 0 0;
+}
+
+.daily-notify-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.daily-notify-list .channel-card {
+  margin-top: 0;
+}
+
+.daily-notify-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+}
+
+.daily-notify-empty {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) 0;
+  text-align: center;
+  font-size: var(--text-xs);
+}
+

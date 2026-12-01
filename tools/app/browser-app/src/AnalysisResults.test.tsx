@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { AnalyzerTab } from './components/AnalyzerTab';
 import { BrandPanel } from './components/BrandPanel';
+import * as firebaseMod from './firebase';
 import Home from './pages/Home';
 
 const profileJobFixture = {
@@ -1112,5 +1113,56 @@ describe('Analysis results rendering', () => {
     copyEditBtn.click();
     expect(onCopyEdit).toHaveBeenCalledTimes(1);
     expect(onCopyEdit.mock.calls[0][0].title).toBe('Sample Viral Edit');
+  });
+
+  test('signs out and opens login modal when URL job_id belongs to another account (404)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      const path = new URL(url, 'http://localhost').pathname;
+      if (path === '/api/jobs/job_other_user') {
+        return new Response(JSON.stringify({ error: 'Not found' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (path === '/api/jobs') {
+        return new Response(JSON.stringify({ ok: true, jobs: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true, topics: [], reels: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    const signOutSpy = vi.spyOn(firebaseMod, 'signOut').mockResolvedValue();
+
+    render(
+      <MemoryRouter initialEntries={['/?tab=analyzer&job_id=job_other_user']}>
+        <Home />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(signOutSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByRole('heading', { name: 'Đăng nhập tài khoản' })).toBeInTheDocument();
+  });
+
+  test('suppresses auto-tour and renders result when URL has job_id even if tour is not completed', async () => {
+    localStorage.clear();
+    setupMockFetch({ job_profile_1: profileJobFixture });
+
+    render(
+      <MemoryRouter initialEntries={['/?tab=analyzer&job_id=job_profile_1']}>
+        <Home />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Ẩm thực')).toBeInTheDocument();
+    });
+    expect(document.querySelector('.tour-popover')).toBeNull();
   });
 });

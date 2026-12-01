@@ -96,6 +96,7 @@ services:
       - BLOB_REGION=${BLOB_REGION:-us-east-1}
       - RETENTION_DAYS=${RETENTION_DAYS:-30}
       - API_THREADS=${API_THREADS:-64}
+      - APP_PUBLIC_URL=${APP_PUBLIC_URL:-https://aibrand.zen-labs.link}
       - DB_POOL_MAX=${DB_POOL_MAX:-10}
       - GOOGLE_GENAI_USE_ENTERPRISE=${GOOGLE_GENAI_USE_ENTERPRISE:-true}
       - AGENT_PLATFORM_MODEL=${AGENT_PLATFORM_MODEL:-gemini-omni-1.2-flash}

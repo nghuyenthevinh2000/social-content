@@ -56,7 +56,8 @@ def clean_test_db():
                     topics,
                     profile_cache,
                     videos,
-                    metric_snapshots
+                    metric_snapshots,
+                    daily_notifications
                 CASCADE;
             """)
     except Exception:

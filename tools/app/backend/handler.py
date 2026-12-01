@@ -78,11 +78,20 @@ def run_worker(poll_sec: float = 1.0) -> None:
     sweep_stale_temp_dirs()
     running: Dict[str, multiprocessing.Process] = {}
     last_purge = 0.0
+    last_schedule_tick = 0.0
     while True:
         if time.time() - last_purge >= 3600:
             last_purge = time.time()
             try:
                 purge_expired()
+            except Exception:
+                pass
+        if time.time() - last_schedule_tick >= 30:
+            last_schedule_tick = time.time()
+            try:
+                from tools.app.backend.notifications import run_daily_scheduler_tick
+
+                run_daily_scheduler_tick()
             except Exception:
                 pass
         with profiling.span("supervisor", "tick"):

@@ -423,6 +423,15 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 _json(self, int(job.get("http_status") or 500), {"error": job.get("error") or "Chat failed."})
             return
+        if parsed.path == "/api/notifications":
+            user_id = self._user_id()
+            if not user_id:
+                _json(self, 401, {"error": "Yêu cầu đăng nhập."})
+                return
+            from tools.app.backend.notifications import list_notifications
+
+            _json(self, 200, {"ok": True, "notifications": list_notifications(user_id)})
+            return
         if parsed.path == "/api/facebook/status":
             user_id = self._user_id()
             if not user_id:
@@ -431,10 +440,26 @@ class Handler(BaseHTTPRequestHandler):
             with ro() as conn:
                 cur = conn.execute("SELECT psid, fb_name, created_at FROM facebook_user_mappings WHERE user_id = %s", (user_id,))
                 row = cur.fetchone()
+                pending_row = conn.execute(
+                    "SELECT 1 FROM account_link_codes WHERE user_id = %s AND expires_at > %s LIMIT 1",
+                    (user_id, now_iso()),
+                ).fetchone()
+                pending_link = pending_row is not None
                 if row:
-                    _json(self, 200, {"ok": True, "linked": True, "psid": row[0], "fb_name": row[1], "linked_at": row[2]})
+                    _json(
+                        self,
+                        200,
+                        {
+                            "ok": True,
+                            "linked": True,
+                            "psid": row[0],
+                            "fb_name": row[1],
+                            "linked_at": row[2],
+                            "pending_link": pending_link,
+                        },
+                    )
                 else:
-                    _json(self, 200, {"ok": True, "linked": False})
+                    _json(self, 200, {"ok": True, "linked": False, "pending_link": pending_link})
             return
         if parsed.path == "/api/saved-reels":
             user_id = self._user_id()
@@ -621,6 +646,47 @@ class Handler(BaseHTTPRequestHandler):
                 "expires_at": expires_at,
                 "page_id": os.environ.get("PAGE_ID", "1216806404853891"),
             })
+            return
+        if parsed.path == "/api/notifications":
+            user_id = self._user_id()
+            if not user_id:
+                _json(self, 401, {"error": "Yêu cầu đăng nhập."})
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+            from tools.app.backend.notifications import upsert_notification
+
+            try:
+                notif = upsert_notification(
+                    user_id=user_id,
+                    topic_slug=str(body.get("topic_slug") or ""),
+                    notify_time=str(body.get("notify_time") or ""),
+                    topic_name=str(body.get("topic_name") or ""),
+                    timezone_offset_min=int(body.get("timezone_offset_min", 420)),
+                    enabled=bool(body.get("enabled", True)),
+                )
+            except ValueError as exc:
+                _json(self, 400, {"error": str(exc)})
+                return
+            _json(self, 200, {"ok": True, "notification": notif})
+            return
+        if parsed.path == "/api/notifications/delete":
+            user_id = self._user_id()
+            if not user_id:
+                _json(self, 401, {"error": "Yêu cầu đăng nhập."})
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+            notif_id = str(body.get("id") or "").strip()
+            if not notif_id:
+                _json(self, 400, {"error": "Thiếu id."})
+                return
+            from tools.app.backend.notifications import delete_notification
+
+            if not delete_notification(user_id, notif_id):
+                _json(self, 404, {"error": "Không tìm thấy lịch thông báo."})
+                return
+            _json(self, 200, {"ok": True})
             return
         if parsed.path == "/api/facebook/unlink":
             user_id = self._user_id()
