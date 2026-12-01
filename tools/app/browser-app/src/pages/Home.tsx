@@ -25,6 +25,7 @@ import { VideoTab, type VideoMode } from '../components/VideoTab';
 import { CREATOR_PACKS, type CreatorPack } from '../data/creatorPacks';
 import { auth, onAuthStateChanged, signOut, type User } from '../firebase';
 import { getMessages, useLocale, type LocaleMessages } from '../locales';
+import { readString, removeKey, scopedKey, STORAGE_KEYS, writeString } from '../storage';
 import {
   clearEditDraft,
   loadEditDraft,
@@ -69,20 +70,10 @@ const isTourDemoId = (id?: string | null) =>
 const TOUR_DEMO_TOPIC_SLUG = '__tour_demo_topic__';
 
 function usePersistedCollapsed(key: string) {
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem(key) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [collapsed, setCollapsed] = useState(() => readString(key) === '1');
   useEffect(() => {
-    try {
-      if (collapsed) localStorage.setItem(key, '1');
-      else localStorage.removeItem(key);
-    } catch {
-      // ignore storage errors
-    }
+    if (collapsed) writeString(key, '1');
+    else removeKey(key);
   }, [key, collapsed]);
   return [collapsed, setCollapsed] as const;
 }
@@ -298,7 +289,7 @@ const Home: React.FC = () => {
   const { locale, toggleLocale, t } = useLocale();
   const location = useLocation();
   const query = useMemo(() => new URLSearchParams(location.search), [location.search]);
-  const initialJobId = query.get('job_id') || localStorage.getItem('aibrand-active-job-id');
+  const initialJobId = query.get('job_id') || readString(STORAGE_KEYS.activeJobId);
   const [tab, setTab] = useState<Tab>(
     query.get('tab') === 'profile'
       ? 'profile'
@@ -455,8 +446,8 @@ const Home: React.FC = () => {
     [t.tour, tourDemoProfileJob.created_at],
   );
 
-  const tourKey = user ? `${TOUR_KEY}-${user.uid}` : '';
-  const tourDone = Boolean(tourKey && localStorage.getItem(tourKey));
+  const tourKey = user ? scopedKey(STORAGE_KEYS.tourDone, user.uid, '-') : '';
+  const tourDone = Boolean(tourKey && readString(tourKey));
   const showTour = !!user && !tourDismissed && !tourDone;
   const visibleHistory = showTour
     ? [tourDemoSummary, tourDemoKeywordSummary, tourDemoProfileSummary, ...history]
@@ -644,10 +635,10 @@ const Home: React.FC = () => {
   const toggleTourDone = () => {
     if (!tourKey) return;
     if (tourDone) {
-      localStorage.removeItem(tourKey);
+      removeKey(tourKey);
       setTourDismissed(false);
     } else {
-      localStorage.setItem(tourKey, '1');
+      writeString(tourKey, '1');
     }
     setTourSync((v) => v + 1);
   };
@@ -675,8 +666,8 @@ const Home: React.FC = () => {
 
   // Collapsible Topics & Saved Reels (dm_service feature)
   const [topicsCollapsed, setTopicsCollapsed] = useState(false);
-  const [brandCollapsed, setBrandCollapsed] = usePersistedCollapsed('aibrand-profile-brand-collapsed');
-  const [mediaCollapsed, setMediaCollapsed] = usePersistedCollapsed('aibrand-profile-media-collapsed');
+  const [brandCollapsed, setBrandCollapsed] = usePersistedCollapsed(STORAGE_KEYS.profileBrandCollapsed);
+  const [mediaCollapsed, setMediaCollapsed] = usePersistedCollapsed(STORAGE_KEYS.profileMediaCollapsed);
   const [savedReels, setSavedReels] = useState<SavedReel[]>([]);
   const [savedReelsCollapsed, setSavedReelsCollapsed] = useState(false);
   const [fbName, setFbName] = useState<string | null | undefined>(undefined);
@@ -707,8 +698,8 @@ const Home: React.FC = () => {
     setVideoEditHistoryJobId(null);
     clearEditDraft();
     setVideoMode('edit');
-    localStorage.removeItem('aibrand-active-job-id');
-    localStorage.removeItem(BRAND_PROFILE_KEY);
+    removeKey(STORAGE_KEYS.activeJobId);
+    removeKey(BRAND_PROFILE_KEY);
     cacheBrandProfile(null);
     setBrandAssistantUser(null);
   }
@@ -790,7 +781,7 @@ const Home: React.FC = () => {
     let lastUid = auth.currentUser?.uid ?? null;
     const unsubscribe = onAuthStateChanged(auth, (currentUser: User | null) => {
       const nextUid = currentUser?.uid ?? null;
-      if (!currentUser || (lastUid !== null && nextUid !== lastUid)) {
+      if (lastUid !== null && nextUid !== lastUid) {
         resetUserSessionState();
       }
       lastUid = nextUid;
@@ -808,10 +799,10 @@ const Home: React.FC = () => {
       return;
     }
     if (id) {
-      localStorage.setItem('aibrand-active-job-id', id);
+      writeString(STORAGE_KEYS.activeJobId, id);
       window.history.replaceState(null, '', `?tab=${tab}&job_id=${id}`);
     } else {
-      localStorage.removeItem('aibrand-active-job-id');
+      removeKey(STORAGE_KEYS.activeJobId);
       setJob(null);
       window.history.replaceState(null, '', `?tab=${tab}`);
     }
@@ -934,7 +925,7 @@ const Home: React.FC = () => {
         const jobs = data.jobs || [];
         setHistory(jobs);
         const activeRunning = jobs.find((j) => !TERMINAL.has(j.status));
-        const storedId = query.get('job_id') || localStorage.getItem('aibrand-active-job-id');
+        const storedId = query.get('job_id') || readString(STORAGE_KEYS.activeJobId);
         const targetId = storedId || activeRunning?.id;
         if (targetId && !showTour) {
           selectJob(targetId);

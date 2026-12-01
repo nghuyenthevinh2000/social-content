@@ -4,7 +4,6 @@ import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalSto
 
 import {
   type AssistantMode,
-  getAssistantInput,
   getBrandAssistantSnapshot,
   researchAssistantHashtags,
   saveAssistantDraft,
@@ -82,9 +81,9 @@ export const BrandAssistant: React.FC<BrandAssistantProps> = ({
   const m = t.analyzer.brandAssistant;
 
   const state = useSyncExternalStore(subscribeBrandAssistant, getBrandAssistantSnapshot);
-  const { mode, histories, pending, errors, savingMsgId } = state;
+  const { mode, histories, inputs, pending, errors, savingMsgId } = state;
+  const input = inputs[mode];
 
-  const [input, setInput] = useState<string>(() => getAssistantInput(mode));
   const [brand, setBrand] = useState<BrandProfile>(() => loadCachedBrand());
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
@@ -260,9 +259,7 @@ export const BrandAssistant: React.FC<BrandAssistantProps> = ({
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (sending || !input.trim()) return;
-    const text = input;
-    setInput('');
-    void sendAssistantMessage(mode, text, locale, m.errorFallback);
+    void sendAssistantMessage(mode, input, locale, m.errorFallback);
   };
 
   return (
@@ -277,7 +274,6 @@ export const BrandAssistant: React.FC<BrandAssistantProps> = ({
             className={`brand-mode-btn ${!showHistory && mode === id ? 'active' : ''}`}
             onClick={() => {
               setAssistantMode(id);
-              setInput(getAssistantInput(id));
               onSelectChat?.();
             }}
           >
@@ -415,17 +411,13 @@ export const BrandAssistant: React.FC<BrandAssistantProps> = ({
               value={input}
               onFocus={scrollToLatest}
               onChange={(e) => {
-                const next = e.target.value;
-                setInput(next);
-                setAssistantInput(mode, next);
+                setAssistantInput(mode, e.target.value);
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   if (!sending && input.trim()) {
-                    const text = input;
-                    setInput('');
-                    void sendAssistantMessage(mode, text, locale, m.errorFallback);
+                    void sendAssistantMessage(mode, input, locale, m.errorFallback);
                   }
                 }
               }}

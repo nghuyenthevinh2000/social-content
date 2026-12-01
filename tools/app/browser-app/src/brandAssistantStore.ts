@@ -1,11 +1,11 @@
 import { apiJson } from './api';
 import {
-  BRAND_ASSISTANT_STORAGE_KEY,
   type BrandProfile,
   cacheBrandProfile,
   loadCachedBrand,
   saveBrandProfile,
 } from './brandProfile';
+import { readJson, removeKey, STORAGE_KEYS, writeJson } from './storage';
 
 export type AssistantMode = 'brand_setup';
 
@@ -32,6 +32,7 @@ type BrandAssistantResponse = {
 export type BrandAssistantState = {
   mode: AssistantMode;
   histories: Record<AssistantMode, ChatMessage[]>;
+  inputs: Record<AssistantMode, string>;
   pending: Record<AssistantMode, boolean>;
   errors: Record<AssistantMode, string | null>;
   savingMsgId: string | null;
@@ -40,44 +41,33 @@ export type BrandAssistantState = {
 const MAX_STORED_MESSAGES = 40;
 let activeUserId: string | null = null;
 
-function storageKeyFor(userId: string | null): string {
-  return userId ? `${BRAND_ASSISTANT_STORAGE_KEY}:${userId}` : BRAND_ASSISTANT_STORAGE_KEY;
-}
-
 function loadStoredState(userId: string | null): Pick<BrandAssistantState, 'mode' | 'histories'> {
-  try {
-    const raw = localStorage.getItem(storageKeyFor(userId));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        mode: 'brand_setup',
-        histories: {
-          brand_setup: Array.isArray(parsed?.histories?.brand_setup)
-            ? parsed.histories.brand_setup.slice(-MAX_STORED_MESSAGES)
-            : [],
-        },
-      };
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return { mode: 'brand_setup', histories: { brand_setup: [] } };
+  const parsed = readJson<{ histories?: { brand_setup?: ChatMessage[] } } | null>(
+    STORAGE_KEYS.brandAssistantChat,
+    null,
+    { userId },
+  );
+  return {
+    mode: 'brand_setup',
+    histories: {
+      brand_setup: Array.isArray(parsed?.histories?.brand_setup)
+        ? parsed.histories.brand_setup.slice(-MAX_STORED_MESSAGES)
+        : [],
+    },
+  };
 }
 
 function persistState(s: Pick<BrandAssistantState, 'mode' | 'histories'>, userId: string | null = activeUserId): void {
-  try {
-    localStorage.setItem(
-      storageKeyFor(userId),
-      JSON.stringify({
-        mode: s.mode,
-        histories: {
-          brand_setup: s.histories.brand_setup.slice(-MAX_STORED_MESSAGES),
-        },
-      }),
-    );
-  } catch {
-    // ignore storage errors
-  }
+  writeJson(
+    STORAGE_KEYS.brandAssistantChat,
+    {
+      mode: s.mode,
+      histories: {
+        brand_setup: s.histories.brand_setup.slice(-MAX_STORED_MESSAGES),
+      },
+    },
+    { userId },
+  );
 }
 
 function syncHistoryToBackend(histories: Record<AssistantMode, ChatMessage[]>, userId: string | null): void {
@@ -94,6 +84,7 @@ function createInitialState(): BrandAssistantState {
   return {
     mode: stored.mode,
     histories: stored.histories,
+    inputs: { brand_setup: '' },
     pending: { brand_setup: false },
     errors: { brand_setup: null },
     savingMsgId: null,
@@ -101,7 +92,6 @@ function createInitialState(): BrandAssistantState {
 }
 
 let state: BrandAssistantState = createInitialState();
-const draftInputs: Record<AssistantMode, string> = { brand_setup: '' };
 const epochs: Record<AssistantMode, number> = { brand_setup: 0 };
 let userEpoch = 0;
 const listeners = new Set<() => void>();
@@ -127,15 +117,18 @@ export function getBrandAssistantSnapshot(): BrandAssistantState {
 
 export function setBrandAssistantUser(userId: string | null): void {
   if (userId === activeUserId) return;
+  const prevUserId = activeUserId;
   activeUserId = userId;
   userEpoch += 1;
   epochs.brand_setup += 1;
-  draftInputs.brand_setup = '';
+  const nextInputs: Record<AssistantMode, string> =
+    prevUserId !== null ? { brand_setup: '' } : { ...state.inputs };
 
   if (!userId) {
     state = {
       mode: 'brand_setup',
       histories: { brand_setup: [] },
+      inputs: nextInputs,
       pending: { brand_setup: false },
       errors: { brand_setup: null },
       savingMsgId: null,
@@ -148,6 +141,7 @@ export function setBrandAssistantUser(userId: string | null): void {
   state = {
     mode: stored.mode,
     histories: stored.histories,
+    inputs: nextInputs,
     pending: { brand_setup: false },
     errors: { brand_setup: null },
     savingMsgId: null,
@@ -187,21 +181,17 @@ export function setBrandAssistantUser(userId: string | null): void {
 }
 
 export function setAssistantMode(mode: AssistantMode): void {
-  updateState(
-    {
-      mode,
-      errors: { ...state.errors, [mode]: null },
-    },
-    true,
-  );
+  if (state.mode === mode) return;
+  updateState({ mode }, true);
 }
 
 export function getAssistantInput(mode: AssistantMode): string {
-  return draftInputs[mode];
+  return state.inputs[mode];
 }
 
 export function setAssistantInput(mode: AssistantMode, value: string): void {
-  draftInputs[mode] = value;
+  if (state.inputs[mode] === value) return;
+  updateState({ inputs: { ...state.inputs, [mode]: value } });
 }
 
 export function resetAssistantMode(mode: AssistantMode): void {
@@ -222,15 +212,11 @@ export function resetBrandAssistantStore(): void {
   activeUserId = null;
   userEpoch += 1;
   epochs.brand_setup += 1;
-  draftInputs.brand_setup = '';
-  try {
-    localStorage.removeItem(BRAND_ASSISTANT_STORAGE_KEY);
-  } catch {
-    // ignore storage errors
-  }
+  removeKey(STORAGE_KEYS.brandAssistantChat);
   state = {
     mode: 'brand_setup',
     histories: { brand_setup: [] },
+    inputs: { brand_setup: '' },
     pending: { brand_setup: false },
     errors: { brand_setup: null },
     savingMsgId: null,
@@ -255,11 +241,11 @@ export async function sendAssistantMessage(
     content: text,
   };
   const nextHistory = [...state.histories[activeMode], userMsg];
-  draftInputs[activeMode] = '';
 
   updateState(
     {
       histories: { ...state.histories, [activeMode]: nextHistory },
+      inputs: { ...state.inputs, [activeMode]: '' },
       pending: { ...state.pending, [activeMode]: true },
       errors: { ...state.errors, [activeMode]: null },
     },
