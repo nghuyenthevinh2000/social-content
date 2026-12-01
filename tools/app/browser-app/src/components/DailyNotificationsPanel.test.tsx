@@ -40,7 +40,6 @@ describe('DailyNotificationsPanel', () => {
           fbName={null}
           generatingLinkCode={false}
           onLinkMessenger={vi.fn()}
-          onOpenJob={vi.fn()}
           demoTopicSlug="__tour_demo__"
         />
       </LocaleProvider>,
@@ -97,7 +96,6 @@ describe('DailyNotificationsPanel', () => {
           fbName={null}
           generatingLinkCode={false}
           onLinkMessenger={onLinkMessenger}
-          onOpenJob={vi.fn()}
           demoTopicSlug="__tour_demo__"
         />
       </LocaleProvider>,
@@ -191,7 +189,6 @@ describe('DailyNotificationsPanel', () => {
           fbName="Test User"
           generatingLinkCode={false}
           onLinkMessenger={vi.fn()}
-          onOpenJob={vi.fn()}
           demoTopicSlug="__tour_demo__"
         />
       </LocaleProvider>,

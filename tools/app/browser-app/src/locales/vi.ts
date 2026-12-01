@@ -649,7 +649,6 @@ export const vi = {
     savingBtn: 'Đang lưu…',
     enabledLabel: 'Đang bật',
     pausedLabel: 'Tạm dừng',
-    viewLatestBtn: 'Xem kết quả gần nhất',
     deleteAria: (name: string): string => `Xoá lịch thông báo ${name}`,
     savedNotice: 'Đã lưu lịch thông báo hằng ngày.',
     emptyList: 'Chưa có lịch thông báo nào.',

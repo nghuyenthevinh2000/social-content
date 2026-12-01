@@ -26,7 +26,6 @@ type Props = {
   fbName: string | null | undefined;
   generatingLinkCode: boolean;
   onLinkMessenger: () => void;
-  onOpenJob: (jobId: string) => void;
   demoTopicSlug: string;
 };
 
@@ -37,7 +36,6 @@ export const DailyNotificationsPanel: React.FC<Props> = ({
   fbName,
   generatingLinkCode,
   onLinkMessenger,
-  onOpenJob,
   demoTopicSlug,
 }) => {
   const { t } = useLocale();
@@ -221,19 +219,6 @@ export const DailyNotificationsPanel: React.FC<Props> = ({
                     <span className="muted" style={{ fontSize: 'var(--text-xs)' }}>
                       {item.notify_time}
                     </span>
-                    {item.last_job_id && (
-                      <button
-                        type="button"
-                        className="ghost small"
-                        onClick={() => {
-                          onClose();
-                          onOpenJob(item.last_job_id!);
-                        }}
-                        style={{ alignSelf: 'flex-start', marginTop: 'var(--space-1)' }}
-                      >
-                        {t.notifications.viewLatestBtn}
-                      </button>
-                    )}
                   </div>
                   <div className="daily-notify-actions">
                     <button type="button" className="ghost small" onClick={() => handleToggle(item)} disabled={saving}>

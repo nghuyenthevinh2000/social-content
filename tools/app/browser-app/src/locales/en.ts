@@ -648,7 +648,6 @@ export const en: LocaleMessages = {
     savingBtn: 'Saving…',
     enabledLabel: 'Active',
     pausedLabel: 'Paused',
-    viewLatestBtn: 'View latest result',
     deleteAria: (name: string) => `Delete notification schedule ${name}`,
     savedNotice: 'Daily notification schedule saved.',
     emptyList: 'No daily notification schedules yet.',

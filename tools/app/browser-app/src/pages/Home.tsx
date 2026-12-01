@@ -2016,10 +2016,6 @@ const Home: React.FC = () => {
           setReopenNotificationsAfterLink(true);
           handleGenerateLinkCode();
         }}
-        onOpenJob={(id) => {
-          switchTab('analyzer');
-          selectJob(id);
-        }}
         demoTopicSlug={TOUR_DEMO_TOPIC_SLUG}
       />
 
