@@ -345,7 +345,8 @@
   color: var(--color-warning);
 }
 
-.status-chip.running {
+.status-chip.running,
+.status-chip.planned {
   background: var(--color-info-soft);
   color: var(--color-info);
 }
@@ -529,6 +530,10 @@
   font-weight: var(--weight-bold);
   color: var(--color-text-muted);
   margin-bottom: var(--space-1);
+}
+
+summary.video-group-label {
+  cursor: pointer;
 }
 
 .context-picker-aligned {

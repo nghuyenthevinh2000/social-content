@@ -483,7 +483,7 @@ describe('VideoTab and MediaPanel', () => {
       const toast = document.querySelector('ion-toast');
       expect(toast).not.toBeNull();
       expect(toast?.getAttribute('message')).toBe('Đã gửi yêu cầu chỉnh sửa video!');
-      expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:local-video-preview');
+      expect(revokeObjectUrlSpy).not.toHaveBeenCalledWith('blob:local-video-preview');
     });
     expect(decodeURIComponent(editCalls[0].headers['x-edit-prompt'])).toBe('Thêm phụ đề tiếng Việt');
     expect(decodeURIComponent(editCalls[0].headers['x-reference-url'])).toBe('https://www.facebook.com/reel/999');
@@ -1483,7 +1483,7 @@ describe('VideoTab and MediaPanel', () => {
     });
   });
 
-  test('VideoTab shows Paused when source is missing on device and Play button refreshes completed backend mp4', async () => {
+  test('VideoTab hides planned edit_plan job on other devices until rendered output is uploaded', async () => {
     const draftMod = await import('./videoEditDraft');
     vi.spyOn(draftMod, 'loadJobBlob').mockResolvedValue(null);
 
@@ -1495,7 +1495,7 @@ describe('VideoTab and MediaPanel', () => {
       context_media_ids: [],
       cost: 0,
       cost_usd: 0,
-      status: 'completed',
+      status: 'planned',
       video_path: 'videos/test_uid_123/vp_remote/edit_config.json',
       error: null,
       created_at: '2026-11-30T10:00:00Z',
@@ -1506,14 +1506,6 @@ describe('VideoTab and MediaPanel', () => {
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input: any) => {
       const url = String(input);
-      if (url.endsWith('/api/videos/vp_remote')) {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({ ok: true, job: { ...planJob, video_path: 'videos/test_uid_123/vp_remote/output.mp4' } }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } },
-          ),
-        );
-      }
       if (url.endsWith('/api/videos')) {
         return Promise.resolve(
           new Response(JSON.stringify({ ok: true, jobs: [planJob] }), {
@@ -1533,188 +1525,427 @@ describe('VideoTab and MediaPanel', () => {
     const { container } = render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} mode="history" />);
 
     await waitFor(() => {
-      expect(screen.getByText('Tạm dừng')).toBeInTheDocument();
+      expect(screen.getByText('Lịch sử tạo video (0)')).toBeInTheDocument();
     });
-    fireEvent.click(screen.getAllByText('Remote pending upload')[0]);
-    expect(screen.getByText(/video gốc chưa có trên thiết bị này/)).toBeInTheDocument();
+    expect(container.querySelector('.video-card')).toBeNull();
+    expect(screen.queryByText('Remote pending upload')).toBeNull();
+  });
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Tiếp tục render' })[0]);
+  test('VideoTab hides planned job on Machine 2 and displays it automatically once Machine 1 finishes rendering', async () => {
+    const draftMod = await import('./videoEditDraft');
+    vi.spyOn(draftMod, 'loadJobBlob').mockResolvedValue(null);
+
+    const recentIso = new Date().toISOString();
+    const planJob: any = {
+      id: 'vp_concurrent',
+      user_id: 'test_uid_123',
+      prompt: 'Concurrent device render',
+      profile_media_id: '',
+      context_media_ids: [],
+      cost: 0,
+      cost_usd: 0,
+      status: 'planned',
+      video_path: 'videos/test_uid_123/vp_concurrent/edit_config.json',
+      error: null,
+      created_at: recentIso,
+      started_at: recentIso,
+      finished_at: recentIso,
+      job_type: 'edit_plan',
+    };
+
+    let uploaded = false;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input: any) => {
+      const url = String(input);
+      if (url.endsWith('/api/videos')) {
+        const job = uploaded
+          ? { ...planJob, status: 'completed', video_path: 'videos/test_uid_123/vp_concurrent/output.mp4' }
+          : planJob;
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, jobs: [job] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, media: [], templates: [], balance: 500000 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    const { container } = render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} mode="history" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Lịch sử tạo video (0)')).toBeInTheDocument();
+    });
+    expect(container.querySelector('.video-card')).toBeNull();
+
+    // Machine 1 finishes upload -> trigger window focus (simulating switching back to Machine 2 or 3s poll firing)
+    uploaded = true;
+    fireEvent(window, new Event('focus'));
 
     await waitFor(() => {
       expect(screen.getByText('Hoàn tất')).toBeInTheDocument();
-      expect((container.querySelector('.video-player-box video') as HTMLVideoElement)?.getAttribute('src')).toBe(
-        '/api/videos/vp_remote/file?uid=test_uid_123',
-      );
     });
+    fireEvent.click(screen.getAllByText('Concurrent device render')[0]);
+    expect((container.querySelector('.video-player-box video') as HTMLVideoElement)?.getAttribute('src')).toBe(
+      '/api/videos/vp_concurrent/file?uid=test_uid_123',
+    );
+    expect(container.querySelector('.video-player-box .video-sync-btn')).not.toBeNull();
   });
 });
 
-  test('compileFlashEditPlan is deterministic, enforces min_gap, emits no subtitles, and applyTemplateToEditPlan preserves subtitles', async () => {
-    const { compileFlashEditPlan, applyTemplateToEditPlan } = await import('./flashEditCompiler');
-    const probe = {
-      width: 720,
-      height: 1280,
-      duration: 12,
-      fps: 30,
-      has_audio: true,
-      cuts: [1.5, 2.2, 6.5],
-      speech_segments: [{ start: 1.0, end: 4.0, energy: 0.5 }],
-    };
-    const tpl = {
-      width: 720,
-      height: 1280,
-      fps: 24,
-      color_grade: { contrast: 1.08, saturation: 1.1 },
-      zoom: { kind: 'push', scale: 1.15, dur: 1.4, min_gap: 4.0, per_minute: 12 },
-      sfx: { on_zoom: 'whoosh', max: 4 },
-      caption_look: 'pop_karaoke',
-      subtitle_style: { color: '#FFE119', uppercase: true },
-    };
+test('compileFlashEditPlan is deterministic, enforces min_gap, emits no subtitles, and applyTemplateToEditPlan preserves subtitles', async () => {
+  const { compileFlashEditPlan, applyTemplateToEditPlan } = await import('./flashEditCompiler');
+  const probe = {
+    width: 720,
+    height: 1280,
+    duration: 12,
+    fps: 30,
+    has_audio: true,
+    cuts: [1.5, 2.2, 6.5],
+    speech_segments: [{ start: 1.0, end: 4.0, energy: 0.5 }],
+  };
+  const tpl = {
+    width: 720,
+    height: 1280,
+    fps: 24,
+    color_grade: { contrast: 1.08, saturation: 1.1 },
+    zoom: { kind: 'push', scale: 1.15, dur: 1.4, min_gap: 4.0, per_minute: 12 },
+    sfx: { on_zoom: 'whoosh', max: 4 },
+    caption_look: 'pop_karaoke',
+    subtitle_style: { color: '#FFE119', uppercase: true },
+  };
 
-    const planA = compileFlashEditPlan(probe, tpl);
-    const planB = compileFlashEditPlan(probe, tpl);
-    expect(planA).toEqual(planB);
-    expect(planA.effects.some((e) => e.type === 'subtitles')).toBe(false);
+  const planA = compileFlashEditPlan(probe, tpl);
+  const planB = compileFlashEditPlan(probe, tpl);
+  expect(planA).toEqual(planB);
+  expect(planA.effects.some((e) => e.type === 'subtitles')).toBe(false);
 
-    const planWithTr = compileFlashEditPlan(probe, tpl, {
-      transcript: {
-        language: 'vi',
-        text: 'Xin chào tất cả mọi người hôm nay',
-        segments: [{ start: 0.5, end: 4.5, text: 'Xin chào tất cả mọi người hôm nay' }],
-      },
-    });
-    const flashSubEff = planWithTr.effects.find((e) => e.type === 'subtitles');
-    expect(flashSubEff?.look).toBe('pop_karaoke');
-    expect(flashSubEff?.items?.length).toBeGreaterThan(1);
-    expect(flashSubEff?.items?.[0]?.start).toBe(0);
-    expect(flashSubEff?.items?.[0]?.text).toBe('Xin chào');
-
-    const zoomEff = planA.effects.find((e) => e.type === 'punch_zoom');
-    expect(zoomEff?.windows?.length).toBe(2);
-    expect(zoomEff?.windows?.[0].kind).toBe('push');
-    expect(zoomEff?.windows?.[1].start - zoomEff?.windows?.[0].start).toBeGreaterThanOrEqual(4.0);
-
-    const proPlan = {
-      width: 720,
-      height: 1280,
-      fps: 24,
-      effects: [
-        { type: 'color_grade', contrast: 1.0 },
-        { type: 'subtitles', items: [{ start: 0.5, end: 1.5, text: 'Xin chào' }] },
-      ],
-    };
-    const swapped = applyTemplateToEditPlan(proPlan, tpl);
-    const subEff = swapped.effects.find((e) => e.type === 'subtitles');
-    expect(subEff?.items?.[0]?.text).toBe('Xin chào');
-    expect(subEff?.look).toBe('pop_karaoke');
-    expect(swapped.effects.find((e) => e.type === 'color_grade')?.contrast).toBe(1.08);
+  const planWithTr = compileFlashEditPlan(probe, tpl, {
+    transcript: {
+      language: 'vi',
+      text: 'Xin chào tất cả mọi người hôm nay',
+      segments: [{ start: 0.5, end: 4.5, text: 'Xin chào tất cả mọi người hôm nay' }],
+    },
   });
+  const flashSubEff = planWithTr.effects.find((e) => e.type === 'subtitles');
+  expect(flashSubEff?.look).toBe('pop_karaoke');
+  expect(flashSubEff?.items?.length).toBeGreaterThan(1);
+  expect(flashSubEff?.items?.[0]?.start).toBe(0);
+  expect(flashSubEff?.items?.[0]?.text).toBe('Xin chào');
 
-  test('VideoTab defaults to client-only flash_edit (0 server POSTs) and upgrades to pro_edit via icon', async () => {
-    const clientRenderMod = await import('./videoClientRender');
-    vi.spyOn(clientRenderMod, 'canRenderVideoOnClient').mockResolvedValue(true);
-    const probeSpy = vi.spyOn(clientRenderMod, 'probeAndExtractKeyframes').mockResolvedValue({
-      probe: { width: 720, height: 1280, duration: 8, fps: 30, has_audio: true, cuts: [2.0], speech_segments: [] },
-      keyframes_b64: [],
-      audio_b64: null,
-      decomposition: { speech_segments: [], cuts: [2.0], speech_duration_sec: 0, speaking_ratio: 0 },
-    });
-    vi.spyOn(clientRenderMod, 'extractMonoAudioAndDecompose').mockResolvedValue({
-      audio_b64: 'UklGRg==',
-      speech_segments: [{ start: 0.2, end: 1.8, energy: 0.5 }],
-    });
-    vi.spyOn(clientRenderMod, 'renderVideoEditPlan').mockResolvedValue(new Blob(['flash-mp4'], { type: 'video/mp4' }));
+  const zoomEff = planA.effects.find((e) => e.type === 'punch_zoom');
+  expect(zoomEff?.windows?.length).toBe(2);
+  expect(zoomEff?.windows?.[0].kind).toBe('push');
+  expect(zoomEff?.windows?.[1].start - zoomEff?.windows?.[0].start).toBeGreaterThanOrEqual(4.0);
 
-    const postedUrls: string[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input: any, init?: RequestInit) => {
-      const url = String(input);
-      if (init?.method === 'POST') postedUrls.push(url);
-      if (url.endsWith('/api/videos/transcribe')) {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              ok: true,
-              transcript: {
-                language: 'vi',
-                text: 'Xin chào',
-                segments: [{ start: 0.2, end: 1.8, text: 'Xin chào' }],
+  const proPlan = {
+    width: 720,
+    height: 1280,
+    fps: 24,
+    effects: [
+      { type: 'color_grade', contrast: 1.0 },
+      { type: 'subtitles', items: [{ start: 0.5, end: 1.5, text: 'Xin chào' }] },
+    ],
+  };
+  const swapped = applyTemplateToEditPlan(proPlan, tpl);
+  const subEff = swapped.effects.find((e) => e.type === 'subtitles');
+  expect(subEff?.items?.[0]?.text).toBe('Xin chào');
+  expect(subEff?.look).toBe('pop_karaoke');
+  expect(swapped.effects.find((e) => e.type === 'color_grade')?.contrast).toBe(1.08);
+});
+
+test('VideoTab defaults to client-only flash_edit (0 server POSTs) and upgrades to pro_edit via icon', async () => {
+  const clientRenderMod = await import('./videoClientRender');
+  vi.spyOn(clientRenderMod, 'canRenderVideoOnClient').mockResolvedValue(true);
+  const probeSpy = vi.spyOn(clientRenderMod, 'probeAndExtractKeyframes').mockResolvedValue({
+    probe: { width: 720, height: 1280, duration: 8, fps: 30, has_audio: true, cuts: [2.0], speech_segments: [] },
+    keyframes_b64: [],
+    audio_b64: null,
+    decomposition: { speech_segments: [], cuts: [2.0], speech_duration_sec: 0, speaking_ratio: 0 },
+  });
+  vi.spyOn(clientRenderMod, 'extractMonoAudioAndDecompose').mockResolvedValue({
+    audio_b64: 'UklGRg==',
+    speech_segments: [{ start: 0.2, end: 1.8, energy: 0.5 }],
+  });
+  vi.spyOn(clientRenderMod, 'renderVideoEditPlan').mockResolvedValue(new Blob(['flash-mp4'], { type: 'video/mp4' }));
+
+  const postedUrls: string[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input: any, init?: RequestInit) => {
+    const url = String(input);
+    if (init?.method === 'POST') postedUrls.push(url);
+    if (url.endsWith('/api/videos/transcribe')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            transcript: {
+              language: 'vi',
+              text: 'Xin chào',
+              segments: [{ start: 0.2, end: 1.8, text: 'Xin chào' }],
+            },
+          }),
+          { status: 200 },
+        ),
+      );
+    }
+    if (url.includes('/api/videos/templates')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            templates: [
+              {
+                id: 'sach-gon',
+                slug: 'sach-gon',
+                name: 'Sạch & gọn',
+                source: 'builtin',
+                author_id: null,
+                is_owner: false,
+                visibility: 'public',
+                config: { name: 'Sạch & gọn', color_grade: { contrast: 1.04 } },
               },
-            }),
-            { status: 200 },
-          ),
-        );
+              {
+                id: 'phu-de-nay-mau',
+                slug: 'phu-de-nay-mau',
+                name: 'Phụ đề nảy màu',
+                source: 'builtin',
+                author_id: null,
+                is_owner: false,
+                visibility: 'public',
+                config: { name: 'Phụ đề nảy màu', color_grade: { contrast: 1.12 } },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+    }
+    if (url.includes('/api/videos/credits')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, balance: 500000 }), { status: 200 }));
+    }
+    if (url.includes('/api/media')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, media: [] }), { status: 200 }));
+    }
+    if (url.includes('/api/videos')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, jobs: [] }), { status: 200 }));
+    }
+    return Promise.resolve(new Response('{}', { status: 200 }));
+  });
+
+  const srcFile = new File(['raw-mp4'], 'clip.mp4', { type: 'video/mp4' });
+  render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} editSourceFile={srcFile} />);
+
+  expect(await screen.findByTestId('flash-live-preview')).toBeDefined();
+  expect((await screen.findByTestId('template-card-sach-gon')).className).toContain('selected');
+  fireEvent.click(screen.getByTestId('template-card-phu-de-nay-mau'));
+  expect(screen.getByTestId('template-card-phu-de-nay-mau').className).toContain('selected');
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Custom Edit (Pro)' }));
+
+  expect(await screen.findByTestId('flash-edit-result')).toBeDefined();
+  expect(probeSpy).toHaveBeenCalledWith(srcFile, { includeAudioB64: false, includeKeyframes: false });
+  expect(postedUrls.some((u) => u.endsWith('/api/videos/transcribe'))).toBe(true);
+  expect(
+    postedUrls.filter((u) => !u.endsWith('/api/videos/estimate') && !u.endsWith('/api/videos/transcribe')),
+  ).toEqual([]);
+});
+
+test('loadFlashTranscript restores persisted transcript by file signature without re-calling /api/videos/transcribe', async () => {
+  localStorage.clear();
+  const { saveFlashTranscript, loadFlashTranscript } = await import('./videoEditDraft');
+  const file = new File(['raw-mp4'], 'clip.mp4', { type: 'video/mp4', lastModified: 1700000000000 });
+  const tr = { language: 'vi', text: 'Xin chào', segments: [{ start: 0, end: 1.5, text: 'Xin chào' }] };
+
+  saveFlashTranscript(file, tr);
+  expect(loadFlashTranscript(file)).toEqual(tr);
+
+  const otherFile = new File(['other'], 'other.mp4', { type: 'video/mp4', lastModified: 1700000000001 });
+  expect(loadFlashTranscript(otherFile)).toBeNull();
+});
+
+test('pro_edit POST /api/videos/edit-plan reuses persisted flashTranscript without re-sending audio_b64', async () => {
+  localStorage.clear();
+  const { saveFlashTranscript } = await import('./videoEditDraft');
+  const clientRenderMod = await import('./videoClientRender');
+
+  const srcFile = new File(['raw-mp4'], 'clip.mp4', { type: 'video/mp4', lastModified: 1700000000000 });
+  const cachedTr = {
+    language: 'vi',
+    text: 'Xin chào mọi người',
+    segments: [{ start: 0.1, end: 1.5, text: 'Xin chào mọi người' }],
+  };
+  saveFlashTranscript(srcFile, cachedTr);
+
+  vi.spyOn(clientRenderMod, 'canRenderVideoOnClient').mockResolvedValue(true);
+  const probeSpy = vi.spyOn(clientRenderMod, 'probeAndExtractKeyframes').mockResolvedValue({
+    probe: { width: 720, height: 1280, duration: 8, fps: 30, has_audio: true, cuts: [], speech_segments: [] },
+    keyframes_b64: ['ZmFrZQ=='],
+    audio_b64: null,
+    decomposition: { speech_segments: [], cuts: [], speech_duration_sec: 0, speaking_ratio: 0 },
+  });
+
+  let capturedBody: any = null;
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input: any, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/api/videos/edit-plan') && init?.method === 'POST') {
+      capturedBody = JSON.parse(String(init.body));
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, job: { id: 'vp_reuse', status: 'pending', job_type: 'edit_plan' } }), {
+          status: 201,
+        }),
+      );
+    }
+    if (url.includes('/api/videos/templates')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, templates: [] }), { status: 200 }));
+    }
+    if (url.includes('/api/videos/credits')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, balance: 500000 }), { status: 200 }));
+    }
+    if (url.includes('/api/media')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, media: [] }), { status: 200 }));
+    }
+    if (url.includes('/api/videos')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, jobs: [] }), { status: 200 }));
+    }
+    return Promise.resolve(new Response('{}', { status: 200 }));
+  });
+
+  render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} editSourceFile={srcFile} editPrompt="Copy style" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Custom Edit (Pro)' }));
+
+  await waitFor(() => {
+    expect(capturedBody).not.toBeNull();
+  });
+  expect(probeSpy).toHaveBeenCalledWith(srcFile, { includeAudioB64: false });
+  expect(capturedBody.transcript).toEqual(cachedTr);
+  expect(capturedBody.audio_b64).toBeUndefined();
+});
+
+test('renderVideoEditPlan falls back to direct audio copy when SFX transcoding discards audio track', async () => {
+  vi.resetModules();
+  const initCalls: any[] = [];
+  const executeSpy = vi.fn().mockResolvedValue(undefined);
+  let targetIdx = 0;
+
+  vi.doMock('mediabunny', () => {
+    class MockBufferTarget {
+      buffer: ArrayBuffer | null = null;
+      constructor() {
+        targetIdx += 1;
+        this.buffer = new Uint8Array([1, 2, 3, targetIdx]).buffer;
       }
-      if (url.includes('/api/videos/templates')) {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              ok: true,
-              templates: [
-                {
-                  id: 'sach-gon',
-                  slug: 'sach-gon',
-                  name: 'Sạch & gọn',
-                  source: 'builtin',
-                  author_id: null,
-                  is_owner: false,
-                  visibility: 'public',
-                  config: { name: 'Sạch & gọn', color_grade: { contrast: 1.04 } },
-                },
-                {
-                  id: 'phu-de-nay-mau',
-                  slug: 'phu-de-nay-mau',
-                  name: 'Phụ đề nảy màu',
-                  source: 'builtin',
-                  author_id: null,
-                  is_owner: false,
-                  visibility: 'public',
-                  config: { name: 'Phụ đề nảy màu', color_grade: { contrast: 1.12 } },
-                },
-              ],
-            }),
-            { status: 200 },
-          ),
-        );
-      }
-      if (url.includes('/api/videos/credits')) {
-        return Promise.resolve(new Response(JSON.stringify({ ok: true, balance: 500000 }), { status: 200 }));
-      }
-      if (url.includes('/api/media')) {
-        return Promise.resolve(new Response(JSON.stringify({ ok: true, media: [] }), { status: 200 }));
-      }
-      if (url.includes('/api/videos')) {
-        return Promise.resolve(new Response(JSON.stringify({ ok: true, jobs: [] }), { status: 200 }));
-      }
-      return Promise.resolve(new Response('{}', { status: 200 }));
+    }
+    return {
+      Input: class {},
+      ALL_FORMATS: [],
+      BlobSource: class {},
+      Output: class {},
+      Mp4OutputFormat: class {},
+      BufferTarget: MockBufferTarget,
+      AudioSample: { fromAudioBuffer: vi.fn() },
+      Conversion: {
+        init: vi.fn(async (opts: any) => {
+          initCalls.push(opts);
+          const hasAudioOpts = Boolean(opts.audio);
+          return {
+            isValid: true,
+            discardedTracks: hasAudioOpts
+              ? [{ track: { isAudioTrack: () => true }, reason: 'no_encodable_target_codec' }]
+              : [],
+            execute: executeSpy,
+          };
+        }),
+      },
+    };
+  });
+
+  const origCreateElement = document.createElement.bind(document);
+  vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
+    if (tagName === 'canvas') {
+      return { width: 0, height: 0, getContext: () => ({}) } as any;
+    }
+    return origCreateElement(tagName);
+  });
+
+  try {
+    const { renderVideoEditPlan } = await import('./videoClientRender');
+    const srcFile = new File(['raw-mp4'], 'clip.mp4', { type: 'video/mp4' });
+    const blob = await renderVideoEditPlan(srcFile, {
+      width: 720,
+      height: 1280,
+      fps: 24,
+      effects: [{ type: 'sfx', time: 0.5, sound: 'pop' }],
     });
 
-    const srcFile = new File(['raw-mp4'], 'clip.mp4', { type: 'video/mp4' });
-    render(<VideoTab user={mockUser} onOpenAuth={vi.fn()} editSourceFile={srcFile} />);
+    expect(initCalls).toHaveLength(2);
+    expect(initCalls[0].audio).toBeDefined();
+    expect(initCalls[1].audio).toBeUndefined();
+    expect(executeSpy).toHaveBeenCalledTimes(1);
+    expect(blob.size).toBe(4);
+  } finally {
+    vi.doUnmock('mediabunny');
+    vi.resetModules();
+  }
+});
 
-    expect(await screen.findByTestId('flash-live-preview')).toBeDefined();
-    expect((await screen.findByTestId('template-card-sach-gon')).className).toContain('selected');
-    fireEvent.click(screen.getByTestId('template-card-phu-de-nay-mau'));
-    expect(screen.getByTestId('template-card-phu-de-nay-mau').className).toContain('selected');
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Custom Edit (Pro)' }));
-
-    expect(await screen.findByTestId('flash-edit-result')).toBeDefined();
-    expect(probeSpy).toHaveBeenCalledWith(srcFile, { includeAudioB64: false, includeKeyframes: false });
-    expect(postedUrls.some((u) => u.endsWith('/api/videos/transcribe'))).toBe(true);
-    expect(postedUrls.filter((u) => !u.endsWith('/api/videos/estimate') && !u.endsWith('/api/videos/transcribe'))).toEqual(
-      [],
-    );
+test('Copy Edit with editReferenceUrl omits auto-selected template_id from POST /api/videos/edit-plan', async () => {
+  const srcFile = new File(['dummy-mp4'], 'clip.mp4', { type: 'video/mp4' });
+  vi.spyOn(videoClientRender, 'canRenderVideoOnClient').mockResolvedValue(true);
+  vi.spyOn(videoClientRender, 'probeAndExtractKeyframes').mockResolvedValue({
+    probe: { width: 720, height: 1280, duration: 5, fps: 30, has_audio: true },
+    keyframes_b64: ['a2Y='],
+    audio_b64: 'YXVk',
   });
 
-  test('loadFlashTranscript restores persisted transcript by file signature without re-calling /api/videos/transcribe', async () => {
-    localStorage.clear();
-    const { saveFlashTranscript, loadFlashTranscript } = await import('./videoEditDraft');
-    const file = new File(['raw-mp4'], 'clip.mp4', { type: 'video/mp4', lastModified: 1700000000000 });
-    const tr = { language: 'vi', text: 'Xin chào', segments: [{ start: 0, end: 1.5, text: 'Xin chào' }] };
-
-    saveFlashTranscript(file, tr);
-    expect(loadFlashTranscript(file)).toEqual(tr);
-
-    const otherFile = new File(['other'], 'other.mp4', { type: 'video/mp4', lastModified: 1700000000001 });
-    expect(loadFlashTranscript(otherFile)).toBeNull();
+  let capturedBody: any = null;
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input: any, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/api/videos/edit-plan') && init?.method === 'POST') {
+      capturedBody = JSON.parse(String(init.body));
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, job: { id: 'vp_ref_only', status: 'pending', job_type: 'edit_plan' } }), {
+          status: 201,
+        }),
+      );
+    }
+    if (url.includes('/api/videos/templates')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ ok: true, templates: [{ id: 'tpl_auto', name: 'AutoTpl', config: { width: 720, height: 1280 } }] }),
+          { status: 200 },
+        ),
+      );
+    }
+    if (url.includes('/api/videos/credits')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, balance: 500000 }), { status: 200 }));
+    }
+    if (url.includes('/api/media')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, media: [] }), { status: 200 }));
+    }
+    if (url.includes('/api/videos')) {
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, jobs: [] }), { status: 200 }));
+    }
+    return Promise.resolve(new Response('{}', { status: 200 }));
   });
+
+  render(
+    <VideoTab
+      user={mockUser}
+      onOpenAuth={vi.fn()}
+      editSourceFile={srcFile}
+      editPrompt="Copy edit style from reel"
+      editReferenceUrl="https://www.facebook.com/reel/1155836323705111"
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Custom Edit (Pro)' }));
+
+  await waitFor(() => {
+    expect(capturedBody).not.toBeNull();
+  });
+  expect(capturedBody.reference_video_url).toBe('https://www.facebook.com/reel/1155836323705111');
+  expect(capturedBody.template_id).toBeUndefined();
+});

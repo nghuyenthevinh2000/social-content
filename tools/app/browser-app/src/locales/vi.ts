@@ -431,7 +431,7 @@ export const vi = {
       fileHint: 'MP4, MOV, WebM… từ thiết bị của bạn',
       orFromHistory: 'Hoặc chọn từ lịch sử video đã tạo:',
       clearSource: 'Đổi video',
-      promptLabel: '2. Yêu cầu chỉnh sửa',
+      promptLabel: 'Custom Pro Edit',
       promptPlaceholder: 'Mô tả chỉnh sửa muốn áp dụng lên video (VD: thêm phụ đề, cắt 3 giây đầu, chỉnh ánh sáng...)',
       applyBtn: 'Custom Edit (Pro)',
       submittingBtn: 'Đang gửi yêu cầu edit...',
@@ -469,7 +469,8 @@ export const vi = {
       flashDoneNotice: 'Đã dựng Flash Edit ngay trên thiết bị!',
       flashDownloadBtn: 'Tải video xuống',
       flashUpgradeCta: 'Cần phụ đề AI hoặc hook? Nâng cấp Pro Edit',
-      flashPromptHint: 'Chỉnh màu & nhịp zoom tức thì trên thiết bị (không chờ server). Nâng cấp Pro Edit để tạo phụ đề AI.',
+      flashPromptHint:
+        'Chỉnh màu & nhịp zoom tức thì trên thiết bị (không chờ server). Nâng cấp Pro Edit để tạo phụ đề AI.',
       flashTranscribing: 'Đang tách lời thoại cho phụ đề chạy chữ...',
       flashCaptionsReady: 'Đã đồng bộ phụ đề chạy chữ',
       flashCaptionsUnavailable: 'Chưa có phụ đề chạy chữ (kiểm tra ASR backend hoặc âm thanh video).',
@@ -517,6 +518,7 @@ export const vi = {
     status: {
       pending: 'Đang chờ hàng đợi',
       running: 'Đang xử lý...',
+      planned: 'Đang render...',
       paused: 'Tạm dừng',
       completed: 'Hoàn tất',
       failed: 'Thất bại',

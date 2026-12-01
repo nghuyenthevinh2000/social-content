@@ -159,14 +159,7 @@ export async function probeAndExtractKeyframes(
   }
 }
 
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-): void {
+function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const rad = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
   ctx.moveTo(x + rad, y);
@@ -179,7 +172,13 @@ function drawRoundedRect(
 
 function hexToRgba(hex: string, alpha255 = 255): string {
   const clean = (hex || '#FFFFFF').replace('#', '');
-  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
   const num = parseInt(full.slice(0, 6), 16);
   const r = (num >> 16) & 255;
   const g = (num >> 8) & 255;
@@ -351,9 +350,7 @@ export function drawEffectsOnCanvas(
       }
       ctx.restore();
     } else if (eff.type === 'subtitles' && Array.isArray(eff.items)) {
-      const active = eff.items.find(
-        (it: any) => timeSec >= Number(it.start) && timeSec <= Number(it.end),
-      );
+      const active = eff.items.find((it: any) => timeSec >= Number(it.start) && timeSec <= Number(it.end));
       if (!active?.text) continue;
       const style = eff.style || {};
       const look = String(eff.look || eff.caption_look || style.caption_look || 'clean_lower');
@@ -462,16 +459,8 @@ export async function renderVideoEditPlan(
   plan: EditPlan,
   onProgress?: (pct: number) => void,
 ): Promise<Blob> {
-  const {
-    Input,
-    ALL_FORMATS,
-    BlobSource,
-    Output,
-    Mp4OutputFormat,
-    BufferTarget,
-    Conversion,
-    AudioSample,
-  } = await import('mediabunny');
+  const { Input, ALL_FORMATS, BlobSource, Output, Mp4OutputFormat, BufferTarget, Conversion, AudioSample } =
+    await import('mediabunny');
 
   const outW = plan.width || 720;
   const outH = plan.height || 1280;
@@ -499,69 +488,69 @@ export async function renderVideoEditPlan(
     formats: ALL_FORMATS,
     source: new BlobSource(sourceFile),
   });
-  const target = new BufferTarget();
-  const output = new Output({
-    format: new Mp4OutputFormat(),
-    target,
-  });
 
-  try {
+  const videoOptions = {
+    frameRate: fps,
+    codec: 'avc' as const,
+    forceTranscode: true,
+    processedWidth: outW,
+    processedHeight: outH,
+    process: (sample: any) => {
+      const vf = sample.toVideoFrame();
+      try {
+        drawEffectsOnCanvas(ctx, vf, vf.displayWidth, vf.displayHeight, outW, outH, sample.timestamp, effects);
+      } finally {
+        vf.close();
+      }
+      return canvas;
+    },
+  };
+
+  const audioOptions = {
+    forceTranscode: true,
+    process: (sample: any) => {
+      const startSec = sample.timestamp;
+      const endSec = startSec + sample.duration;
+      const active = sfxEvents.filter((ev) => endSec >= ev.time && startSec <= ev.time + 0.4);
+      if (active.length === 0) return sample;
+      const buf = sample.toAudioBuffer();
+      const sr = buf.sampleRate;
+      for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+        const data = buf.getChannelData(ch);
+        for (let i = 0; i < data.length; i++) {
+          const t = startSec + i / sr;
+          let mix = data[i];
+          for (const ev of active) {
+            mix += synthSfxSample(ev.sound, t - ev.time) * ev.volume;
+          }
+          data[i] = Math.max(-1, Math.min(1, mix));
+        }
+      }
+      return AudioSample.fromAudioBuffer(buf, sample.timestamp);
+    },
+  };
+
+  const initConversion = async (withSfxMix: boolean) => {
+    const target = new BufferTarget();
+    const output = new Output({
+      format: new Mp4OutputFormat(),
+      target,
+    });
     const conversion = await Conversion.init({
       input,
       output,
-      video: {
-        frameRate: fps,
-        codec: 'avc',
-        forceTranscode: true,
-        processedWidth: outW,
-        processedHeight: outH,
-        process: (sample) => {
-          const vf = sample.toVideoFrame();
-          try {
-            drawEffectsOnCanvas(
-              ctx,
-              vf,
-              vf.displayWidth,
-              vf.displayHeight,
-              outW,
-              outH,
-              sample.timestamp,
-              effects,
-            );
-          } finally {
-            vf.close();
-          }
-          return canvas;
-        },
-      },
-      ...(sfxEvents.length > 0
-        ? {
-            audio: {
-              forceTranscode: true,
-              process: (sample) => {
-                const startSec = sample.timestamp;
-                const endSec = startSec + sample.duration;
-                const active = sfxEvents.filter((ev) => endSec >= ev.time && startSec <= ev.time + 0.4);
-                if (active.length === 0) return sample;
-                const buf = sample.toAudioBuffer();
-                const sr = buf.sampleRate;
-                for (let ch = 0; ch < buf.numberOfChannels; ch++) {
-                  const data = buf.getChannelData(ch);
-                  for (let i = 0; i < data.length; i++) {
-                    const t = startSec + i / sr;
-                    let mix = data[i];
-                    for (const ev of active) {
-                      mix += synthSfxSample(ev.sound, t - ev.time) * ev.volume;
-                    }
-                    data[i] = Math.max(-1, Math.min(1, mix));
-                  }
-                }
-                return AudioSample.fromAudioBuffer(buf, sample.timestamp);
-              },
-            },
-          }
-        : {}),
+      video: videoOptions,
+      ...(withSfxMix ? { audio: audioOptions } : {}),
     });
+    return { conversion, target };
+  };
+
+  try {
+    let { conversion, target } = await initConversion(sfxEvents.length > 0);
+    // Mobile/some browsers lack WebCodecs AAC AudioEncoder; fall back to direct audio packet copy instead of dropping sound.
+    if (sfxEvents.length > 0 && conversion.discardedTracks?.some((d: any) => d.track?.isAudioTrack?.())) {
+      ({ conversion, target } = await initConversion(false));
+    }
     if (!conversion.isValid) {
       throw new Error('Client video conversion config is not supported on this device');
     }

@@ -42,7 +42,7 @@ export type VideoJob = {
   context_media_ids: string[];
   cost: number;
   cost_usd: number;
-  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+  status: 'pending' | 'running' | 'planned' | 'completed' | 'failed' | 'cancelled';
   video_path: string | null;
   error: string | null;
   created_at: string;
@@ -252,6 +252,7 @@ export function VideoTab({
   const [clientRenderPct, setClientRenderPct] = useState<Record<string, number>>({});
   const [clientRenderErrors, setClientRenderErrors] = useState<Record<string, string>>({});
   const [syncingJobIds, setSyncingJobIds] = useState<Record<string, boolean>>({});
+  const [localPlanJobIds, setLocalPlanJobIds] = useState<Record<string, boolean>>({});
   const [storageFullModalOpen, setStorageFullModalOpen] = useState(false);
   const renderingJobIdsRef = useRef<Set<string>>(new Set());
   const checkedCacheIdsRef = useRef<Set<string>>(new Set());
@@ -424,11 +425,24 @@ export function VideoTab({
     }));
   };
 
-  const hasAnyExpanded = jobs.some((j) => isJobExpanded(j));
+  const isUnrenderedPlanJob = (j: VideoJob): boolean =>
+    j.job_type === 'edit_plan' &&
+    (j.status === 'planned' || (j.status === 'completed' && !j.video_path?.endsWith('.mp4')));
+
+  // Other machines must not display an edit_plan job until Machine 1 finishes rendering & uploading output.mp4.
+  const visibleJobs = jobs.filter(
+    (j) =>
+      !isUnrenderedPlanJob(j) ||
+      Boolean(localPlanJobIds[j.id]) ||
+      Boolean(localRenderedUrls[j.id]) ||
+      clientRenderPct[j.id] !== undefined,
+  );
+
+  const hasAnyExpanded = visibleJobs.some((j) => isJobExpanded(j));
   const toggleAllExpanded = () => {
     const nextState = !hasAnyExpanded;
     const nextMap: Record<string, boolean> = {};
-    jobs.forEach((j) => {
+    visibleJobs.forEach((j) => {
       nextMap[j.id] = nextState;
     });
     setExpandedIds(nextMap);
@@ -502,6 +516,15 @@ export function VideoTab({
       const res = await apiJson<{ ok: boolean; jobs: VideoJob[] }>('/api/videos');
       if (res.ok && res.jobs) {
         setJobs(res.jobs);
+        const syncedIds = res.jobs.filter((j) => j.video_path?.endsWith('.mp4')).map((j) => j.id);
+        if (syncedIds.length > 0) {
+          setClientRenderErrors((prev) => {
+            if (!syncedIds.some((id) => prev[id])) return prev;
+            const next = { ...prev };
+            for (const id of syncedIds) delete next[id];
+            return next;
+          });
+        }
       }
     } catch {
       // ignore
@@ -527,18 +550,40 @@ export function VideoTab({
     fetchTemplates();
   }, [user]);
 
-  // Polling for active jobs
+  useEffect(() => {
+    if (!user || mode !== 'history') return;
+    fetchJobs();
+  }, [user, mode]);
+
+  useEffect(() => {
+    if (!user) return;
+    const onFocus = () => {
+      fetchJobs();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [user]);
+
+  // Polling for active jobs and recent edit_plan jobs awaiting upload from another device
   useEffect(() => {
     if (!user) return;
     const hasActive = jobs.some((j) => j.status === 'pending' || j.status === 'running');
-    if (!hasActive) return;
+    const now = Date.now();
+    const hasRecentPendingPlanUpload = jobs.some((j) => {
+      if (!isUnrenderedPlanJob(j) || localRenderedUrls[j.id]) {
+        return false;
+      }
+      const ts = Date.parse(j.finished_at || j.created_at);
+      return Number.isFinite(ts) && now - ts < 10 * 60 * 1000;
+    });
+    if (!hasActive && !hasRecentPendingPlanUpload) return;
 
     const timer = setInterval(() => {
       fetchJobs();
-      fetchCreditsAndEstimate();
+      if (hasActive) fetchCreditsAndEstimate();
     }, 3000);
     return () => clearInterval(timer);
-  }, [user, jobs]);
+  }, [user, jobs, localRenderedUrls]);
 
   useEffect(() => {
     const hasActive = jobs.some((j) => j.status === 'pending' || j.status === 'running');
@@ -572,9 +617,7 @@ export function VideoTab({
   useEffect(() => {
     const planJobs = jobs.filter(
       (j) =>
-        j.job_type === 'edit_plan' &&
-        j.status === 'completed' &&
-        !j.video_path?.endsWith('.mp4') &&
+        isUnrenderedPlanJob(j) &&
         !localRenderedUrls[j.id] &&
         !clientRenderErrors[j.id] &&
         !renderingJobIdsRef.current.has(j.id),
@@ -589,12 +632,9 @@ export function VideoTab({
           if (!outBlob) {
             const srcBlob = await loadJobBlob(`plan_src_${j.id}`);
             if (!srcBlob) {
-              setClientRenderErrors((prev) => ({
-                ...prev,
-                [j.id]: 'Source video not found on this device.',
-              }));
               return;
             }
+            setLocalPlanJobIds((prev) => (prev[j.id] ? prev : { ...prev, [j.id]: true }));
             setClientRenderPct((prev) => ({ ...prev, [j.id]: 0 }));
             const planRes = await apiJson<{ ok: boolean; plan?: EditPlan }>(
               `/api/videos/${encodeURIComponent(j.id)}/plan`,
@@ -607,6 +647,8 @@ export function VideoTab({
             outBlob = await renderVideoEditPlan(srcFile, planRes.plan, (pct) => {
               setClientRenderPct((prev) => ({ ...prev, [j.id]: pct }));
             });
+          } else {
+            setLocalPlanJobIds((prev) => (prev[j.id] ? prev : { ...prev, [j.id]: true }));
           }
 
           setLocalRenderedUrls((prev) => ({ ...prev, [j.id]: URL.createObjectURL(outBlob!) }));
@@ -741,7 +783,7 @@ export function VideoTab({
       setStarting(true);
       setNotice(null);
       const refUrl = editReferenceUrl.trim();
-      const tplId = selectedTemplateId || undefined;
+      const tplId = refUrl ? undefined : selectedTemplateId || undefined;
 
       if (effectiveEditMode === 'flash_edit' && localVideoFile && (await canRenderVideoOnClient())) {
         setFlashRenderPct(0);
@@ -771,7 +813,13 @@ export function VideoTab({
         let usedClientPlan = false;
         if (await canRenderVideoOnClient()) {
           try {
-            const { probe, keyframes_b64, audio_b64 } = await probeAndExtractKeyframes(localVideoFile);
+            const existingTranscript = flashTranscript ?? loadFlashTranscript(localVideoFile);
+            const hasExistingTranscript = Boolean(
+              existingTranscript && (existingTranscript.segments?.length || existingTranscript.text?.trim()),
+            );
+            const { probe, keyframes_b64, audio_b64 } = await probeAndExtractKeyframes(localVideoFile, {
+              includeAudioB64: !hasExistingTranscript,
+            });
             res = await apiJson<{ ok: boolean; job?: VideoJob }>('/api/videos/edit-plan', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -781,12 +829,15 @@ export function VideoTab({
                 keyframes_b64,
                 audio_b64: audio_b64 || undefined,
                 audio_format: audio_b64 ? 'wav' : undefined,
+                transcript: hasExistingTranscript ? existingTranscript : undefined,
                 reference_video_url: refUrl || undefined,
                 template_id: tplId,
               }),
             });
             if (res.ok && res.job) {
-              await cacheJobBlob(`plan_src_${res.job.id}`, localVideoFile);
+              const jobId = res.job.id;
+              await cacheJobBlob(`plan_src_${jobId}`, localVideoFile);
+              setLocalPlanJobIds((prev) => ({ ...prev, [jobId]: true }));
             }
             usedClientPlan = true;
           } catch {
@@ -825,7 +876,6 @@ export function VideoTab({
         return;
       }
       if (res?.ok) {
-        clearEditSource();
         setEditPrompt('');
         setEditReferenceUrl('');
         setSelectedTemplateId(null);
@@ -1305,45 +1355,35 @@ export function VideoTab({
               </div>
             )}
 
-            <div className="video-form-group">
-              <div className="video-group-label">{m.edit.promptLabel}</div>
-              {effectiveEditMode === 'flash_edit' && <p className="muted video-flash-hint">{m.edit.flashPromptHint}</p>}
+            <details className="video-form-group">
+              <summary className="video-group-label">{m.edit.promptLabel}</summary>
               <textarea
                 className="prompt-textarea video-edit-textarea"
                 placeholder={m.edit.promptPlaceholder}
                 value={editPrompt}
                 onChange={(e) => setEditPrompt(e.target.value)}
               />
-            </div>
-
-            <button type="button" className="primary" disabled={!canApplyEdit || starting} onClick={handleStartEdit}>
-              {starting
-                ? flashRenderPct !== null
-                  ? m.edit.flashRendering(flashRenderPct)
-                  : m.edit.submittingBtn
-                : effectiveEditMode === 'flash_edit'
-                  ? m.edit.flashApplyBtn
-                  : m.edit.applyBtn}
-            </button>
+              <button type="button" className="primary" disabled={!canApplyEdit || starting} onClick={handleStartEdit}>
+                {starting
+                  ? flashRenderPct !== null
+                    ? m.edit.flashRendering(flashRenderPct)
+                    : m.edit.submittingBtn
+                  : effectiveEditMode === 'flash_edit'
+                    ? m.edit.flashApplyBtn
+                    : m.edit.applyBtn}
+              </button>
+            </details>
 
             {flashResult && (
               <div className="video-edit-preview video-flash-result" data-testid="flash-edit-result">
                 <div className="video-edit-source-bar">
                   <span className="video-edit-source-name">{flashResult.name}</span>
                   <div className="video-edit-mode-controls">
-                    <a
-                      href={flashResult.url}
-                      download={flashResult.name}
-                      className="media-action-btn download-btn"
-                    >
+                    <a href={flashResult.url} download={flashResult.name} className="media-action-btn download-btn">
                       <IonIcon icon={downloadOutline} aria-hidden="true" />
                       <span>{m.edit.flashDownloadBtn}</span>
                     </a>
-                    <button
-                      type="button"
-                      className="media-action-btn"
-                      onClick={() => setEditMode('pro_edit')}
-                    >
+                    <button type="button" className="media-action-btn" onClick={() => setEditMode('pro_edit')}>
                       <IonIcon icon={sparklesOutline} aria-hidden="true" />
                       <span>{m.edit.flashUpgradeCta}</span>
                     </button>
@@ -1480,19 +1520,19 @@ export function VideoTab({
               }}
             />
             <div className="video-header-row">
-              <h2 className="video-section-heading">{m.historyHeading(jobs.length)}</h2>
-              {jobs.length > 0 && (
+              <h2 className="video-section-heading">{m.historyHeading(visibleJobs.length)}</h2>
+              {visibleJobs.length > 0 && (
                 <button type="button" className="media-action-btn" onClick={toggleAllExpanded}>
                   {hasAnyExpanded ? m.collapseAll : m.expandAll}
                 </button>
               )}
             </div>
 
-            {jobs.length === 0 ? (
+            {visibleJobs.length === 0 ? (
               <p className="muted history-empty-text">{m.historyEmpty}</p>
             ) : (
               <div className="video-history-list">
-                {jobs.map((j) => {
+                {visibleJobs.map((j) => {
                   const expanded = isJobExpanded(j);
                   const isPlanJob = j.job_type === 'edit_plan';
                   const localUrl = localRenderedUrls[j.id];
@@ -1500,7 +1540,11 @@ export function VideoTab({
                   const renderErr = clientRenderErrors[j.id];
                   const isServerMp4 = Boolean(j.video_path && (!isPlanJob || j.video_path.endsWith('.mp4')));
                   const isPlanPaused =
-                    j.status === 'completed' && isPlanJob && !isServerMp4 && !localUrl && Boolean(renderErr);
+                    (j.status === 'planned' || j.status === 'completed') &&
+                    isPlanJob &&
+                    !isServerMp4 &&
+                    !localUrl &&
+                    Boolean(renderErr);
                   const displayStatus = isPlanPaused ? 'paused' : j.status;
                   const playableUrl = localUrl || (isServerMp4 ? videoFileUrl(j) : null);
                   const downloadHref = isServerMp4 ? videoDownloadUrl(j) : localUrl || null;
@@ -1578,7 +1622,10 @@ export function VideoTab({
                             </a>
                           )}
 
-                          {(j.status === 'completed' || j.status === 'failed' || j.status === 'cancelled') && (
+                          {(j.status === 'completed' ||
+                            j.status === 'planned' ||
+                            j.status === 'failed' ||
+                            j.status === 'cancelled') && (
                             <button
                               type="button"
                               className="media-action-btn icon-action-btn"
@@ -1645,23 +1692,26 @@ export function VideoTab({
                           <div className="video-prompt-text">{j.prompt}</div>
                         </div>
 
-                        {j.status === 'completed' && isPlanJob && renderPct !== undefined && !playableUrl && (
-                          <div className="video-progress-wrap">
-                            <div
-                              className="bar running"
-                              role="progressbar"
-                              aria-valuenow={renderPct}
-                              aria-valuemin={0}
-                              aria-valuemax={100}
-                            >
-                              <span style={{ width: `${renderPct}%` }} />
+                        {(j.status === 'planned' || j.status === 'completed') &&
+                          isPlanJob &&
+                          renderPct !== undefined &&
+                          !playableUrl && (
+                            <div className="video-progress-wrap">
+                              <div
+                                className="bar running"
+                                role="progressbar"
+                                aria-valuenow={renderPct}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                              >
+                                <span style={{ width: `${renderPct}%` }} />
+                              </div>
+                              <div className="video-progress-meta muted">
+                                <span>{m.progress.editRender}</span>
+                                <span>{renderPct}%</span>
+                              </div>
                             </div>
-                            <div className="video-progress-meta muted">
-                              <span>{m.progress.editRender}</span>
-                              <span>{renderPct}%</span>
-                            </div>
-                          </div>
-                        )}
+                          )}
 
                         {isPlanPaused && (
                           <div className="video-paused-box">
@@ -1684,7 +1734,7 @@ export function VideoTab({
                           </div>
                         )}
 
-                        {j.status === 'completed' && playableUrl && (
+                        {(j.status === 'planned' || j.status === 'completed') && playableUrl && (
                           <div className="video-player-box">
                             <video controls playsInline className="video-player" src={playableUrl} />
                             {isServerMp4 && !localUrl && (

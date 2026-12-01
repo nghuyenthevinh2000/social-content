@@ -428,7 +428,7 @@ export const en: LocaleMessages = {
       fileHint: 'MP4, MOV, WebM… from your device',
       orFromHistory: 'Or pick from generated video history:',
       clearSource: 'Change video',
-      promptLabel: '2. Edit instructions',
+      promptLabel: 'Custom Pro Edit',
       promptPlaceholder:
         'Describe edits to apply on top of this video (e.g., add captions, trim first 3 seconds, adjust lighting...)',
       applyBtn: 'Custom Edit (Pro)',
@@ -467,7 +467,8 @@ export const en: LocaleMessages = {
       flashDoneNotice: 'Flash Edit rendered locally!',
       flashDownloadBtn: 'Download video',
       flashUpgradeCta: 'Need AI captions or hooks? Upgrade to Pro Edit',
-      flashPromptHint: 'Instant visual & pacing polish on your device (no server wait). Upgrade to Pro Edit for AI captions.',
+      flashPromptHint:
+        'Instant visual & pacing polish on your device (no server wait). Upgrade to Pro Edit for AI captions.',
       flashTranscribing: 'Transcribing speech for running captions...',
       flashCaptionsReady: 'Running captions synced',
       flashCaptionsUnavailable: 'No running captions available (check ASR backend or audio track).',
@@ -515,6 +516,7 @@ export const en: LocaleMessages = {
     status: {
       pending: 'Queued',
       running: 'Processing...',
+      planned: 'Rendering...',
       paused: 'Paused',
       completed: 'Completed',
       failed: 'Failed',

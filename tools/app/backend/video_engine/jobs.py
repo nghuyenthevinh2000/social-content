@@ -339,19 +339,20 @@ class VideoJobStore:
         job_id: str,
         video_path: str,
         produced_template: Optional[dict] = None,
+        status: str = "completed",
     ) -> None:
         produced_json = json.dumps(produced_template, ensure_ascii=False) if produced_template is not None else None
         with tx() as conn:
             conn.execute(
                 """
                 UPDATE video_jobs
-                SET status = 'completed',
+                SET status = %s,
                     blob_key = %s,
                     produced_template_json = COALESCE(%s::jsonb, produced_template_json),
                     finished_at = %s
                 WHERE id = %s
                 """,
-                (video_path, produced_json, now_iso(), job_id),
+                (status, video_path, produced_json, now_iso(), job_id),
             )
 
     def mark_failed(self, job_id: str, error: str) -> None:
@@ -452,7 +453,7 @@ class VideoRunner:
         temp_mp4 = None
         try:
             template_cfg: Optional[dict] = None
-            if job.get("template_id"):
+            if job.get("template_id") and not job.get("reference_video_url"):
                 tpl_rec = TEMPLATE_STORE.get_template(str(job["template_id"]), user_id=user_id)
                 if tpl_rec and isinstance(tpl_rec.get("config"), dict):
                     template_cfg = tpl_rec["config"]
@@ -489,7 +490,7 @@ class VideoRunner:
                     json.dumps(plan, ensure_ascii=False).encode("utf-8"),
                     content_type="application/json",
                 )
-                self.store.mark_completed(job_id, blob_key, produced_template=produced)
+                self.store.mark_completed(job_id, blob_key, produced_template=produced, status="planned")
                 return
 
             if job_type == "edit":

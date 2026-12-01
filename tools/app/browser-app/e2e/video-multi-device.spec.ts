@@ -8,7 +8,7 @@ type SharedJob = {
   context_media_ids: string[];
   cost: number;
   cost_usd: number;
-  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+  status: 'pending' | 'running' | 'planned' | 'completed' | 'failed' | 'cancelled';
   video_path: string | null;
   error: string | null;
   created_at: string;
@@ -141,6 +141,7 @@ async function createDeviceContext(
       const blobKey = `videos/${job.user_id}/${job.id}/output.mp4`;
       sharedBackend.blobs.set(blobKey, buf);
       job.video_path = blobKey;
+      job.status = 'completed';
       await route.fulfill({ status: 200, json: { ok: true, job: { ...job } } });
       return;
     }
@@ -269,7 +270,7 @@ test('3 separate headless devices sync edit_plan video across cloud, local cache
         context_media_ids: [],
         cost: 0,
         cost_usd: 0,
-        status: 'completed',
+        status: 'planned',
         video_path: `videos/${uid}/job_multi_1/edit_config.json`,
         error: null,
         created_at: '2026-11-30T11:24:54Z',
@@ -302,22 +303,21 @@ test('3 separate headless devices sync edit_plan video across cloud, local cache
     await expect(syncUploadBtn).toBeVisible();
     await expect(syncUploadBtn).toContainText('Đồng bộ lên máy chủ');
 
-    // 2. Phone B (second device): before Phone A uploads, job shows Paused status + Play button
-    await openHistoryAndExpandCard(pageB, jobPrompt);
-    await expect(pageB.locator('.status-chip.paused')).toContainText('Tạm dừng');
-    await expect(pageB.getByText(/video gốc chưa có trên thiết bị này/)).toBeVisible();
-    const playResumeBtnB = pageB.locator('.video-card-head-right button[aria-label="Tiếp tục render"]');
-    await expect(playResumeBtnB).toBeVisible();
+    // 2. Phone B (second device): while Phone A hasn't uploaded yet, job is NOT displayed on Phone B
+    await pageB.goto('/?tab=video');
+    await pageB.getByRole('tab', { name: 'Lịch sử' }).click();
+    await expect(pageB.locator('.video-card')).toHaveCount(0);
+    await expect(pageB.locator('.history-empty-text')).toBeVisible();
 
-    // 3. Phone A retries upload to cloud -> succeeds & caches video_cache_job_multi_1 locally
+    // 3. Phone A retries upload to cloud -> transitions job to completed & caches video_cache_job_multi_1 locally
     sharedBackend.allowUpload = true;
     await syncUploadBtn.click();
     await expect(syncUploadBtn).toHaveCount(0);
     await expect.poll(() => sharedBackend.blobs.has(`videos/${uid}/job_multi_1/output.mp4`)).toBe(true);
     await expect.poll(() => hasIndexedDbBlob(pageA, 'video_cache_job_multi_1')).toBe(true);
 
-    // 4. Phone B clicks Play resume -> detects backend mp4 without reload, switches to Hoàn tất + Sync button
-    await playResumeBtnB.click();
+    // 4. Phone B opens/reloads History -> now sees completed job + Sync button
+    await openHistoryAndExpandCard(pageB, jobPrompt);
     await expect(pageB.locator('.status-chip.completed')).toContainText('Hoàn tất');
     const videoB = pageB.locator('.video-player-box video');
     await expect(videoB).toHaveAttribute('src', `/api/videos/job_multi_1/file?uid=${uid}`);
@@ -662,5 +662,71 @@ test('local cache eviction on Phone B shows Sync button again without affecting 
     await expect(pageC.locator('.video-player-box .video-sync-btn')).toBeVisible();
   } finally {
     await Promise.all([phoneA.close(), phoneB.close(), phoneC.close()]);
+  }
+});
+
+test('concurrent open devices: Machine 2 hides planned job while Machine 1 renders, then displays it automatically once rendered', async ({
+  browser,
+}) => {
+  const uid = 'e2e_multi_concurrent';
+  const email = 'hieu@gmail.com';
+  const jobId = 'job_concurrent_1';
+  const prompt = 'Concurrent two-machine edit plan';
+  const recentIso = new Date().toISOString();
+  const sharedBackend: SharedBackend = {
+    jobs: [
+      {
+        id: jobId,
+        user_id: uid,
+        prompt,
+        profile_media_id: '',
+        context_media_ids: [],
+        cost: 0,
+        cost_usd: 0,
+        status: 'planned',
+        video_path: `videos/${uid}/${jobId}/edit_config.json`,
+        error: null,
+        created_at: recentIso,
+        started_at: recentIso,
+        finished_at: recentIso,
+        job_type: 'edit_plan',
+      },
+    ],
+    blobs: new Map(),
+    allowUpload: false,
+  };
+
+  const machine1 = await createDeviceContext(browser, uid, email, sharedBackend);
+  const machine2 = await createDeviceContext(browser, uid, email, sharedBackend);
+
+  try {
+    const page1 = await machine1.newPage();
+    const page2 = await machine2.newPage();
+
+    // Machine 1 has local rendered output (initial upload failed); Machine 2 is open at the same time and does NOT see the job
+    await page1.goto('/?tab=video');
+    await seedIndexedDbBlob(page1, `plan_out_${jobId}`, Array.from(FAKE_MP4_BYTES));
+    await openHistoryAndExpandCard(page1, prompt);
+    await expect(page1.locator('.video-player-box .video-sync-btn')).toContainText('Đồng bộ lên máy chủ');
+
+    await page2.goto('/?tab=video');
+    await page2.getByRole('tab', { name: 'Lịch sử' }).click();
+    await expect(page2.locator('.video-card')).toHaveCount(0);
+    await expect(page2.locator('.history-empty-text')).toBeVisible();
+
+    // Machine 1 finishes uploading output.mp4 -> Machine 2 auto-polls within 3s and displays the rendered video
+    sharedBackend.allowUpload = true;
+    await page1.locator('.video-player-box .video-sync-btn').click();
+    await expect(page1.locator('.video-player-box .video-sync-btn')).toHaveCount(0);
+
+    await expect(page2.locator('.status-chip.completed')).toContainText('Hoàn tất', { timeout: 10000 });
+    await page2.locator('.video-card-head').first().click();
+    await expect(page2.locator('.video-player-box video')).toHaveAttribute(
+      'src',
+      `/api/videos/${jobId}/file?uid=${uid}`,
+    );
+    await expect(page2.locator('.video-player-box .video-sync-btn')).toContainText('Đồng bộ video');
+  } finally {
+    await Promise.all([machine1.close(), machine2.close()]);
   }
 });

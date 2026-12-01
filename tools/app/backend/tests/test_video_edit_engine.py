@@ -444,7 +444,9 @@ def test_plan_edit_video_transcribes_client_audio(monkeypatch, tmp_path: Path):
     assert tx_data["text"] == "Xin chào các bạn"
     assert len(tx_data["segments"]) == 2
     assert tx_data["segments"][0]["start"] == 0.4
-    assert plan["effects"] == [{"type": "color_grade"}]
+    assert plan["effects"][0] == {"type": "color_grade"}
+    assert plan["effects"][1]["type"] == "subtitles"
+    assert len(plan["effects"][1]["items"]) == 2
 
 
 def test_video_runner_executes_edit_plan_job_and_separate_pool():
@@ -505,15 +507,15 @@ def test_video_runner_executes_edit_plan_job_and_separate_pool():
         release_heavy.set()
         runner.shutdown()
 
-    # Wait briefly for mark_completed DB write
+    # Wait briefly for mark_completed(..., status="planned") DB write
     for _ in range(30):
         updated = store.get_job("u_plan", plan_job["id"])
-        if updated and updated["status"] == "completed":
+        if updated and updated["status"] == "planned":
             break
         import time
         time.sleep(0.05)
 
-    assert updated["status"] == "completed"
+    assert updated["status"] == "planned"
     assert captured["keyframes"] == [b"frame0"]
     assert captured["ref"] == "https://www.tiktok.com/@a/video/1"
     saved_plan = json.loads(blobs.get(updated["blob_key"]).decode("utf-8"))
@@ -976,3 +978,108 @@ def test_waveform_speech_burst_alignment_skips_silence(monkeypatch):
     assert res is not None and len(res["segments"]) == 2
     assert res["segments"][0]["start"] >= 0.15 and res["segments"][0]["end"] <= 0.95
     assert res["segments"][1]["start"] >= 1.75 and res["segments"][1]["end"] <= 2.75
+
+
+def test_reference_keyframe_fallback_and_plan_subtitle_safety_net(tmp_path, monkeypatch):
+    import shutil
+    import subprocess
+    from tools.app.backend.video_engine import edit as edit_mod
+
+    ref_url = "https://www.facebook.com/reel/1164123776313114"
+    cache_dir = edit_mod.ref_cache_dir(ref_url, tmp_path / "ref_cache")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    ref_mp4 = cache_dir / "source.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=blue:s=360x640:d=1.5",
+            "-c:v", "libx264", str(ref_mp4),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+    out_dir = edit_mod._prepare_reference_decompose(ref_url, rea_bin=None, cache_root=tmp_path / "ref_cache")
+    assert out_dir is not None
+    assert (out_dir / "ref_frames" / "ref_0.jpg").exists()
+    assert (out_dir / "ref_probe.json").exists()
+
+    acp_prompt = edit_mod.build_video_edit_acp_prompt(
+        source_video_path=None,
+        output_path=None,
+        prompt="Copy style",
+        work_dir=tmp_path / "w",
+        reference_video_url=ref_url,
+        ref_out_dir=out_dir,
+        render_on_client=True,
+    )
+    assert "ref_frames/ref_*.jpg" in acp_prompt
+
+    # Safety net injects subtitles from transcript when ACP omits them
+    work_dir = tmp_path / "plan_sub_net"
+    monkeypatch.setattr(edit_mod, "resolve_rea_video_bin", lambda: None)
+    monkeypatch.setattr("tools.app.backend.research_engine.research.configured_agent", lambda: {"command": ["echo"]})
+
+    class FakeACPClient:
+        def __init__(self, command, cwd, timeout_sec=600.0):
+            pass
+
+        def initialize(self):
+            return {}
+
+        def new_session(self):
+            return "s1"
+
+        def prompt(self, session_id, text):
+            (work_dir / "edit_config.json").write_text(
+                json.dumps({"width": 720, "height": 1280, "fps": 24, "effects": [{"type": "color_grade"}]}),
+                encoding="utf-8",
+            )
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(edit_mod, "ACPClient", FakeACPClient)
+    cfg = edit_mod.plan_edit_video(
+        prompt="Copy style",
+        probe={"width": 720, "height": 1280, "duration": 5.0, "fps": 30, "has_audio": True},
+        transcript={"language": "vi", "text": "Xin chào", "segments": [{"start": 0.2, "end": 1.4, "text": "Xin chào"}]},
+        work_dir=work_dir,
+        pre_decompose=False,
+        template={"caption_look": "pop_karaoke", "subtitle_style": {"color": "#FFE119"}},
+    )
+    sub = next((e for e in cfg["effects"] if e.get("type") == "subtitles"), None)
+    assert sub is not None
+    assert sub["look"] == "pop_karaoke"
+    assert sub["items"][0]["text"] == "Xin chào"
+    shutil.rmtree(cache_dir, ignore_errors=True)
+
+
+def test_run_job_ignores_template_when_reference_video_url_is_set(monkeypatch, tmp_path):
+    """reference_video_url must not be overridden by an auto-selected template_id."""
+    from tools.app.backend.video_engine import jobs as jobs_mod
+
+    captured = {}
+
+    def fake_planner(**kwargs):
+        captured["template"] = kwargs.get("template")
+        captured["reference_video_url"] = kwargs.get("reference_video_url")
+        return {"width": 720, "height": 1280, "fps": 24, "effects": []}
+
+    monkeypatch.setattr(jobs_mod.TEMPLATE_STORE, "get_template", lambda tid, user_id=None: {"id": tid, "config": {"name": "Wrong"}})
+    monkeypatch.setattr(jobs_mod.blobs, "get", lambda key: json.dumps({"probe": {"width": 720, "height": 1280}}).encode("utf-8"))
+    monkeypatch.setattr(jobs_mod.blobs, "put", lambda *a, **kw: None)
+
+    store = type("S", (), {"mark_completed": lambda self, *a, **kw: None, "mark_failed": lambda self, *a, **kw: None})()
+    runner = jobs_mod.VideoJobRunner(store=store, media_store=None, generator=None, editor=None, planner=fake_planner)
+    runner._run_job({
+        "id": "job_ref_1",
+        "user_id": "u1",
+        "prompt": "Copy edit style",
+        "job_type": "edit_plan",
+        "source_video_blob_key": "videos/u1/plans/p1/input.json",
+        "reference_video_url": "https://www.facebook.com/reel/1155836323705111",
+        "template_id": "tpl_9b53090093",
+    })
+
+    assert captured["reference_video_url"] == "https://www.facebook.com/reel/1155836323705111"
+    assert captured["template"] is None
