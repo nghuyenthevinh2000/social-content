@@ -22,6 +22,6 @@
 [submodule "projects/nirvana"]
 	path = projects/nirvana
 	url = https://github.com/nghuyenthevinh2000/nirvana.git
-[submodule "projects/aibranding"]
-	path = projects/aibranding
-	url = https://github.com/nghuyenthevinh2000/aibranding.git
+[submodule "projects/aibrand"]
+	path = projects/aibrand
+	url = https://github.com/nghuyenthevinh2000/aibrand.git
