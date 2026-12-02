@@ -26,3 +26,6 @@
 	path = .agents/skills/video-editing/scripts/rea-video
 	url = https://github.com/JuneYaooo/rea-video.git
 	ignore = untracked
+[submodule "projects/aibranding-stage"]
+	path = projects/aibranding-stage
+	url = https://github.com/nghuyenthevinh2000/aibranding-stage.git
