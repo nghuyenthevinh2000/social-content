@@ -25,3 +25,6 @@
 [submodule "projects/aibrand"]
 	path = projects/aibrand
 	url = https://github.com/nghuyenthevinh2000/aibrand.git
+[submodule "tools/postiz-app"]
+	path = tools/postiz-app
+	url = https://github.com/gitroomhq/postiz-app.git
