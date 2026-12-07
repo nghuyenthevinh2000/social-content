@@ -19,6 +19,7 @@ description: "Storytelling router and workflow skill. Routes requests to story-f
 | Symbolic world, parable, allegory | World & Allegory | Governing law + 8 symbols | [`world-allegory.md`](story-flows/world-allegory.md) |
 | Contrarian take, paradox, POV post | Thesis & Perspective | Hidden fear + proof + shift | [`thesis-perspective.md`](story-flows/thesis-perspective.md) |
 | Third-person story, case study | Narrative & Character | Character cost + responsibility | [`narrative-conflict.md`](story-flows/narrative-conflict.md) |
+| AI app, SaaS, or product review | Product & App Review | Real test proof + failure modes + verdict | [`product-review.md`](story-flows/product-review.md) |
 
 ```text
 Request -> Classify -> Gate 1 (Conflict) -> Format -> Gate 2 (Brief) -> Draft -> Humanize

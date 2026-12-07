@@ -1,0 +1,66 @@
+{
+  "name": "nas-daily-review",
+  "base_template": "kinetic-explainer",
+  "render_engine": "hyperframes@0.8.34",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "loudnorm": true,
+  "theme": {
+    "background": "paper",
+    "bgTop": "#F4F2EE",
+    "bgBot": "#F2EFE9",
+    "paperGrainOpacity": 0.25,
+    "card": "#FFFFFF",
+    "cardBorder": "#141414",
+    "text": "#141414",
+    "muted": "#555555",
+    "cyan": "#63F2F7",
+    "orange": "#D9541E"
+  },
+  "show_step_header": false,
+  "caption_look": "boxed_highlight",
+  "caption_box": {
+    "top": 1300,
+    "height": 190,
+    "font_size": 48,
+    "max_lines": 2,
+    "highlight_bg": "#63F2F7",
+    "highlight_border": "#111111"
+  },
+  "voice": {
+    "provider": "elevenlabs",
+    "model_id": "eleven_v3",
+    "voice_id": "6adFm46eyy74snVn6YrT",
+    "tempo": 1.14
+  },
+  "audio_mix": {
+    "loudnorm_lufs": -15,
+    "bgm_volume": 0.06,
+    "beat_bed": {
+      "enabled": true,
+      "bpm": 132.0,
+      "volume": 0.26
+    },
+    "sfx_per_phrase": true,
+    "sfx_volume": 0.38,
+    "sfx_cycle": [
+      "sfx_01.wav",
+      "sfx_07.wav",
+      "sfx_03.wav",
+      "sfx_09.wav",
+      "sfx_11.wav",
+      "sfx_13.wav"
+    ]
+  },
+  "visual_slots": {
+    "founder_photos": true,
+    "product_screenshots": true,
+    "svg_charts": true,
+    "cta_avatar": true
+  },
+  "punch_zoom_scale": 1.0,
+  "punch_zoom_duration": 0,
+  "step_sfx": "pop",
+  "cta_sfx": "ding"
+}

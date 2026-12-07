@@ -41,5 +41,40 @@
     "font_size": 42,
     "margin_v": 170
   },
-  "step_sfx": "whoosh"
+  "step_sfx": "whoosh",
+  "base_template": "",
+  "render_engine": "",
+  "show_step_header": null,
+  "caption_box": {
+    "top": null,
+    "height": null,
+    "font_size": null,
+    "max_lines": null,
+    "highlight_bg": "",
+    "highlight_border": ""
+  },
+  "voice": {
+    "provider": "",
+    "model_id": "",
+    "voice_id": "",
+    "tempo": null
+  },
+  "audio_mix": {
+    "loudnorm_lufs": null,
+    "bgm_volume": null,
+    "beat_bed": {
+      "enabled": false,
+      "bpm": null,
+      "volume": null
+    },
+    "sfx_per_phrase": false,
+    "sfx_volume": null,
+    "sfx_cycle": []
+  },
+  "visual_slots": {
+    "founder_photos": [],
+    "product_screenshots": [],
+    "svg_charts": [],
+    "cta_avatar": ""
+  }
 }

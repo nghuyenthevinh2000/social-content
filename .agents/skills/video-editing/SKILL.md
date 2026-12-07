@@ -74,6 +74,7 @@ Inspect inputs -> Supported by tools/video_edit?
 | Render | Remove texture-video preview limits only after inspection. Keep each trial in a separate output directory. |
 | Verify | Probe the encoded MP4; check dimensions, duration, frame rate, audio, and representative frames. Partial renders need independent audio/timing checks; do not assume slice synchronization. |
 | Report | Provide the output path, settings, checks performed, and remaining defects. Passing tests or reduced residuals do not prove visual quality. |
+| Template file (mandatory) | Every video folder under `video/<slug>/` **must** include `template.json` following the `.agents/skills/video-editing/scripts/video_engine/templates/*.template.json` schema (plus expanded `voice`, `audio_mix`, `caption_box`, and `visual_slots` fields when needed) so base templates can be remixed over time. |
 
 ## Parameters and limits
 
