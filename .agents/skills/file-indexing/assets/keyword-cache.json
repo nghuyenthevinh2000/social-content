@@ -584,5 +584,23 @@
     "thread",
     "trò",
     "chuyện"
+  ],
+  "topics": [
+    "chủ",
+    "subject",
+    "them",
+    "idea"
+  ],
+  "meaning": [
+    "nghĩa",
+    "purpose",
+    "significance",
+    "sense"
+  ],
+  "mindset": [
+    "duy",
+    "attitude",
+    "perspective",
+    "mentality"
   ]
 }
