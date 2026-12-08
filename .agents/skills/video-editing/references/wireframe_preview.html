@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>7-Screen Storyboard &amp; Script (1080x1920)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; background: #1e293b; padding: 16px 22px; border-radius: 14px; border: 1px solid #334155; margin-bottom: 22px; }
+  .topbar h1 { font-size: 20px; }
+  .meta { font-size: 13px; color: #cbd5e1; margin-top: 4px; }
+  .topbar-right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .status { font-size: 13px; font-weight: 700; padding: 8px 14px; border-radius: 8px; }
+  .ok { background: #064e3b; color: #a7f3d0; }
+  .err { background: #7f1d1d; color: #fecaca; }
+  .storyboard { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 20px; align-items: start; }
+  .screen-card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .screen-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .screen-title { font-size: 14px; font-weight: 800; color: #f8fafc; }
+  .screen-time { font-size: 11px; font-weight: 800; background: #334155; color: #63f2f7; padding: 3px 8px; border-radius: 999px; }
+  .canvas-wrap { position: relative; width: 270px; height: 480px; margin: 0 auto; background: #f2efe9; border-radius: 14px; overflow: hidden; box-shadow: 0 12px 30px rgba(0,0,0,0.45); border: 2px solid #475569; }
+  .band { display: flex; width: 100%; border-bottom: 1.5px solid #141414; position: relative; }
+  .band:last-of-type { border-bottom: none; }
+  .cell { border-right: 1px dashed #94a3b8; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 5px; color: #141414; font-size: 10px; font-weight: 700; white-space: pre-line; position: relative; line-height: 1.2; }
+  .cell:last-child { border-right: none; }
+  .cell[data-type="footage"] { background: #cbd5e1; }
+  .cell[data-type="image"] { background: #e2e8f0; }
+  .cell[data-type="chart"] { background: #cffafe; }
+  .cell[data-type="gap"] { background: #e2e8f0; color: #475569; font-size: 9px; font-weight: 800; padding: 0; }
+  .cell[data-type="metric_primary"] { background: #fff7ed; color: #d9541e; font-size: 12px; font-weight: 900; }
+  .cell[data-type="metric_tag"] { background: #1e293b; color: #63f2f7; font-size: 10px; font-weight: 900; }
+  .cell[data-type="commentary"] { background: #ffffff; color: #141414; font-size: 11px; font-weight: 800; }
+  .cell[data-type="safe_spacer"] { background: rgba(220, 38, 38, 0.08); color: #dc2626; font-size: 9px; font-weight: 800; border-top: 1.5px dashed #dc2626; }
+  .border-dim-h { position: absolute; right: 4px; bottom: -8px; font-size: 8px; font-weight: 800; background: #141414; color: #63f2f7; padding: 1px 5px; border-radius: 999px; z-index: 5; pointer-events: none; }
+  .border-dim-v { position: absolute; right: -20px; top: 50%; transform: translateY(-50%); font-size: 8px; font-weight: 800; background: #334155; color: #f8fafc; padding: 1px 4px; border-radius: 999px; z-index: 5; pointer-events: none; }
+  .safe-zone { position: absolute; left: 0; right: 0; bottom: 0; height: 45px; background: rgba(220, 38, 38, 0.08); border-top: 1.5px dashed #dc2626; pointer-events: none; }
+  .script-box { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .script-label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #63f2f7; }
+  .script-text { font-size: 13px; color: #f8fafc; line-height: 1.4; font-weight: 600; }
+  .reason-text { font-size: 11px; color: #94a3b8; line-height: 1.35; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <h1>7-Screen Storyboard &amp; Script</h1>
+    </div>
+  </div>
+  <div id="storyboard" class="storyboard"></div>
+
+<script>
+(async () => {
+  const res = await fetch('wireframe_preview.json');
+  const spec = await res.json();
+  const board = document.getElementById('storyboard');
+
+  function renderAll() {
+    board.innerHTML = '';
+    const scale = 270 / spec.width;
+
+    spec.beats.forEach((b) => {
+      const card = document.createElement('div');
+      card.className = 'screen-card';
+
+      const hdr = document.createElement('div');
+      hdr.className = 'screen-hdr';
+      hdr.innerHTML = `<div class="screen-title">${b.label}</div><div class="screen-time">${b.duration_hint || ''}</div>`;
+      card.appendChild(hdr);
+
+      const canvas = document.createElement('div');
+      canvas.className = 'canvas-wrap';
+
+      b.bands.forEach((band, bi) => {
+        const bd = document.createElement('div');
+        bd.className = 'band';
+        bd.style.height = (band.height * scale) + 'px';
+        if (bi < b.bands.length - 1) {
+          const pct = Math.round((band.height / spec.height) * 100);
+          const hDim = document.createElement('div');
+          hDim.className = 'border-dim-h';
+          hDim.textContent = `${pct}% • ${band.height}px`;
+          bd.appendChild(hDim);
+        }
+        const visibleCells = band.cells.filter((c) => c.width > 0);
+        visibleCells.forEach((c, ci) => {
+          const ce = document.createElement('div');
+          ce.className = 'cell';
+          ce.dataset.type = c.type;
+          ce.style.width = (c.width * scale) + 'px';
+          ce.textContent = c.text;
+          if (ci < visibleCells.length - 1) {
+            const vDim = document.createElement('div');
+            vDim.className = 'border-dim-v';
+            vDim.textContent = `${c.width}|${visibleCells[ci + 1].width}px`;
+            ce.appendChild(vDim);
+          }
+          bd.appendChild(ce);
+        });
+        canvas.appendChild(bd);
+      });
+
+      const sz = document.createElement('div');
+      sz.className = 'safe-zone';
+      canvas.appendChild(sz);
+      card.appendChild(canvas);
+
+      const sb = document.createElement('div');
+      sb.className = 'script-box';
+      sb.innerHTML = `<div class="script-label">Lời thoại</div>
+        <div class="script-text">"${b.spoken_script || ''}"</div>
+        <div class="reason-text"><strong>Lý do:</strong> ${b.reasoning || ''}</div>`;
+      card.appendChild(sb);
+
+      board.appendChild(card);
+    });
+  }
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

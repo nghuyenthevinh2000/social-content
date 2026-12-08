@@ -1,0 +1,81 @@
+{
+  "project": "Reusable Short-Form Video Template (1080x1920)",
+  "width": 1080,
+  "height": 1920,
+  "layout_split": "60-40",
+  "beats": [
+    {
+      "id": "hook",
+      "label": "01 Hook (Intro Footage)",
+      "duration_hint": "0-8s",
+      "bands": [
+        {
+          "label": "Top 60% — Intro Footage (1152px)",
+          "height": 1152,
+          "cells": [
+            { "type": "footage", "width": 1080, "text": "intro_clip.mp4\nPrimary subject / founder footage (1080x1152)" }
+          ]
+        },
+        {
+          "label": "40% Row 1 — Uniform Metric + Tag (150px)",
+          "height": 150,
+          "cells": [
+            { "type": "metric_primary", "width": 620, "text": "<BIG METRIC>" },
+            { "type": "metric_tag", "width": 460, "text": "<SHORT TAG>" }
+          ]
+        },
+        {
+          "label": "40% Row 2 — 2-Line Commentary (218px)",
+          "height": 218,
+          "cells": [
+            { "type": "commentary", "width": 1080, "text": "<Commentary Line 1>\n[<HIGHLIGHT PUNCHLINE>]" }
+          ]
+        },
+        {
+          "label": "40% Row 3 — Native UI Safe Margin (400px)",
+          "height": 400,
+          "cells": [
+            { "type": "safe_spacer", "width": 1080, "text": "TikTok / Reels Bottom UI Safe Zone (400px)" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "proof",
+      "label": "02 Product UI + Chart",
+      "duration_hint": "8-25s",
+      "bands": [
+        {
+          "label": "Top 60% — Visual Proof (1152px)",
+          "height": 1152,
+          "cells": [
+            { "type": "image", "width": 540, "text": "<Product UI / Founder Photo>" },
+            { "type": "chart", "width": 540, "text": "<Comparison / Spike Chart>" }
+          ]
+        },
+        {
+          "label": "40% Row 1 — Uniform Metric + Tag (150px)",
+          "height": 150,
+          "cells": [
+            { "type": "metric_primary", "width": 620, "text": "<BIG METRIC>" },
+            { "type": "metric_tag", "width": 460, "text": "<SHORT TAG>" }
+          ]
+        },
+        {
+          "label": "40% Row 2 — 2-Line Commentary (218px)",
+          "height": 218,
+          "cells": [
+            { "type": "commentary", "width": 1080, "text": "<Commentary Line 1>\n[<HIGHLIGHT PUNCHLINE>]" }
+          ]
+        },
+        {
+          "label": "40% Row 3 — Native UI Safe Margin (400px)",
+          "height": 400,
+          "cells": [
+            { "type": "safe_spacer", "width": 1080, "text": "TikTok / Reels Bottom UI Safe Zone (400px)" }
+          ]
+        }
+      ]
+    }
+  ]
+}
