@@ -8,7 +8,7 @@
 
 | Canvas Zone (`1080x1920`) | Height | Rules |
 |---|---:|---|
-| **Top 60% Visual Stage** | `1152px` | Lead with **human footage/photos, brand symbols, and SVG graphs**; avoid text-heavy webpage screenshots; vary collage styles (polaroid, 2-row grid, fanned cards) so images never lose key detail |
+| **Top 60% Visual Stage** | `1152px` | Lead with **human footage/photos, brand symbols, and `opus-motion-library`-style animated SVG diagrams** (`network-graph`, `flow-diagram`, `comparison-dumbbell`, `orbiting-icons-sphere`); avoid code/text-heavy webpage screenshots or missing benchmark pages; vary collage styles (polaroid, 2-row grid, fanned cards) |
 | **Top Padding (40% of pad)** | `120px` | Clean breathing gap separating 60% visuals from the 40% comparison bar |
 | **Bottom Row 1 (Numbers)** | `220px` | Constant `600-480` (After vs. Before) or `1080-0` (full-width when no comparison exists); every number **must compare the exact same metric** |
 | **Bottom Row 2 (Commentary)** | `248px` | Short 2-line spoken caption (`~52px`) with highlighted punchline; keep speech tight and quick-to-value |

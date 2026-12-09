@@ -2,3 +2,6 @@
 	path = scripts/rea-video
 	url = https://github.com/JuneYaooo/rea-video.git
 	ignore = untracked
+[submodule "tools/opus-motion-library"]
+	path = scripts/opus-motion-library
+	url = https://github.com/GovinduSasanka/opus-motion-library.git

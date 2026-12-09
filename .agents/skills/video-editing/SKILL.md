@@ -69,6 +69,7 @@ Inspect inputs -> Supported by tools/video_edit?
 | Stage | Required action |
 |---|---|
 | Inspect | Confirm input paths, requested effect, output location, duration, frame rate, rotation, decoded dimensions, and audio presence. Use ffprobe and decoded-frame inspection when needed. |
+| Verify captured resources | Visually inspect every captured web screenshot or downloaded image with `read_file` before rendering. File size or exit code 0 does not catch 404 pages, unexpected redirects, or off-topic filtered views. |
 | Plan | Select a supported command or fallback. Use a new output directory; never overwrite source media. Split at scene cuts before motion-dependent processing. |
 | Verify structure (wireframe) | Before editing or rendering a new video, verify the `1080x1920` band split, beat sequence, and safe zones in `references/wireframe_preview.html` + `wireframe_preview.json` (`node references/preview.js`, see `references/WIREFRAME_README.md`). |
 | Preview | Texture video supports `--start` and `--limit` in frames. Watermark processing delegates whole files to the official engine; extract a representative clip with ffmpeg if a short trial is needed. |
@@ -97,6 +98,8 @@ Inspect inputs -> Supported by tools/video_edit?
 | Voice synthesis & lip-sync | Use `.agents/skills/video-editing/scripts/video_engine/synthesize_eleven_v3.py` (`ElevenLabs.text_to_speech.convert_with_timestamps`, `model_id="eleven_v3"`, `output_format="mp3_44100_128"`) and `engine.py`'s DP word-to-window alignment (`partition_words_to_windows_dp` over `detect_scene_speech_windows`) so TTS words map strictly into mouth-open intervals with zero audio during closed-mouth pauses. Keep Gemini Omni spoken dialogue identical to `clauses` so lip visemes match syllable-for-syllable. |
 | Effect editing YAGNI & UI hygiene | Never inject unrequested decorative overlays (progress bars, footer lines, colored accent strips, border boxes). Platform apps (TikTok, Reels, Shorts) already burn native scrub bars, comments, and action buttons. Any artificial footer graphic clutters the interface. Every decorative feature must be strictly opt-in (`enabled: False` by default). Follow `workflows/ugc-effect-editing-workflow.md`. |
 | Edge-to-edge frame verification | Post-render frame inspection must audit all four canvas zones, not just center graphics: top safe zone (`y=0..150`), bottom player zone (`y=1100..1280`), and lateral margins (`x=0..100` and `x=620..720`) to verify zero accidental clipping, zero unrequested strips, and zero dark-on-dark contrast failures. |
+| HyperFrames media timing | Every `<video>` in a HyperFrames composition must declare `data-start` and `data-duration` (from beat timings) and must not be sought via `video.currentTime` in JS; otherwise HyperFrames skips frame extraction and lint fails. |
+| Playwright screenshot capture | When `npx playwright screenshot` lacks its bundled browser binary, pass `--channel=chrome` to use the installed Google Chrome. |
 
 ## Outputs
 

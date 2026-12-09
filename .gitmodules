@@ -28,6 +28,3 @@
 [submodule "tools/postiz-app"]
 	path = tools/postiz-app
 	url = https://github.com/gitroomhq/postiz-app.git
-[submodule "tools/opus-motion-library"]
-	path = .agents/skills/video-editing/scripts/opus-motion-library
-	url = https://github.com/GovinduSasanka/opus-motion-library.git
