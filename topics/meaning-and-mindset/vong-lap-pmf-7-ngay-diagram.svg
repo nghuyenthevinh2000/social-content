@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+    <marker id="goldArrow" viewBox="0 0 12 12" refX="8" refY="6" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 2 L 10 6 L 1 10 L 3 6 Z" fill="#C8963E" />
+    </marker>
+    <marker id="darkArrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#3A3632" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+    </marker>
+    <marker id="rustArrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#A6423A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </marker>
+  </defs>
+
+  <!-- Warm cream paper background -->
+  <rect width="1600" height="900" fill="#FAF7F2" />
+
+  <!-- Subtle outer frame -->
+  <rect x="44" y="44" width="1512" height="812" rx="18" fill="none" stroke="#E6DFD3" stroke-width="1.5" />
+
+  <!-- Vertical divider between panels -->
+  <line x1="800" y1="96" x2="800" y2="804" stroke="#E2D9C9" stroke-width="1.5" stroke-dasharray="4 6" />
+
+  <!-- ==================== LEFT PANEL: 7-DAY CLOSED LOOP ==================== -->
+  <g id="left-panel">
+    <!-- Subtle warm halo behind golden loop -->
+    <circle cx="400" cy="485" r="228" fill="#F3E8CE" opacity="0.38" />
+    <circle cx="400" cy="485" r="190" fill="#FAF7F2" />
+
+    <!-- Header -->
+    <text x="400" y="128" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="600" fill="#2A2622" letter-spacing="0.5">
+      The Golden Loop · 7 Days
+    </text>
+    <text x="400" y="162" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#8C7E66" letter-spacing="2.2">
+      ONE CLOSED CYCLE · CLEAR MIND
+    </text>
+
+    <!-- Main Golden Loop (3 curved segments forming one unbroken clockwise ring) -->
+    <!-- Top-right arc: PLAN -> TEST -->
+    <path d="M 432 287 A 200 200 0 0 1 588 552" fill="none" stroke="#C8963E" stroke-width="7" stroke-linecap="round" marker-end="url(#goldArrow)" />
+    <!-- Bottom arc: TEST -> LEARN -->
+    <path d="M 564 601 A 200 200 0 0 1 236 601" fill="none" stroke="#C8963E" stroke-width="7" stroke-linecap="round" marker-end="url(#goldArrow)" />
+    <!-- Left-top arc: LEARN -> PLAN -->
+    <path d="M 212 552 A 200 200 0 0 1 368 287" fill="none" stroke="#C8963E" stroke-width="7" stroke-linecap="round" marker-end="url(#goldArrow)" />
+
+    <!-- Thin concentric inner accent ring -->
+    <circle cx="400" cy="485" r="168" fill="none" stroke="#E4CE9F" stroke-width="1.2" />
+
+    <!-- Step Nodes / Pills -->
+    <!-- PLAN (Top) -->
+    <rect x="342" y="256" width="116" height="42" rx="21" fill="#FAF7F2" stroke="#C8963E" stroke-width="2" />
+    <text x="400" y="283" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#8C6220" letter-spacing="2">
+      PLAN
+    </text>
+
+    <!-- TEST (Bottom-right) -->
+    <rect x="526" y="562" width="116" height="42" rx="21" fill="#FAF7F2" stroke="#C8963E" stroke-width="2" />
+    <text x="584" y="589" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#8C6220" letter-spacing="2">
+      TEST
+    </text>
+
+    <!-- LEARN (Bottom-left) -->
+    <rect x="158" y="562" width="116" height="42" rx="21" fill="#FAF7F2" stroke="#C8963E" stroke-width="2" />
+    <text x="216" y="589" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#8C6220" letter-spacing="2">
+      LEARN
+    </text>
+
+    <!-- Minimalist Zen Buddha in Meditation Pose (Center) -->
+    <g id="zen-buddha" transform="translate(400, 488)" stroke="#2A2622" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <!-- Serene golden aura behind head -->
+      <circle cx="0" cy="-64" r="34" fill="#F5E9CE" stroke="#DFC081" stroke-width="1.2" />
+
+      <!-- Ushnisha (topknot) -->
+      <path d="M -8 -89 C -8 -101, 8 -101, 8 -89" fill="#FAF7F2" />
+
+      <!-- Head -->
+      <ellipse cx="0" cy="-68" rx="18" ry="21" fill="#FAF7F2" />
+
+      <!-- Elongated calm ears -->
+      <path d="M -18 -72 C -23 -66, -23 -56, -18 -53" stroke-width="2" />
+      <path d="M 18 -72 C 23 -66, 23 -56, 18 -53" stroke-width="2" />
+
+      <!-- Closed serene eyes (gentle downward arcs) -->
+      <path d="M -9 -67 Q -5.5 -64 -2 -67" stroke-width="1.8" />
+      <path d="M 2 -67 Q 5.5 -64 9 -67" stroke-width="1.8" />
+
+      <!-- Urna dot -->
+      <circle cx="0" cy="-74" r="1.2" fill="#C8963E" stroke="none" />
+
+      <!-- Slight peaceful smile -->
+      <path d="M -4.5 -57 Q 0 -54 4.5 -57" stroke-width="1.6" />
+
+      <!-- Neck & draped robe shoulders -->
+      <path d="M -7 -47 L -7 -40" stroke-width="2" />
+      <path d="M 7 -47 L 7 -40" stroke-width="2" />
+      <path d="M -7 -40 C -28 -36, -42 -16, -46 18 C -48 32, -46 42, -36 46" fill="#FAF7F2" />
+      <path d="M 7 -40 C 28 -36, 42 -16, 46 18 C 48 32, 46 42, 36 46" fill="#FAF7F2" />
+
+      <!-- Robe neckline / diagonal fold -->
+      <path d="M -13 -39 C -6 -22, 6 -12, 16 -2" stroke-width="1.8" />
+      <path d="M 12 -39 C 7 -28, 2 -18, -3 -10" stroke-width="1.8" />
+
+      <!-- Hands resting in Dhyana Mudra (meditation lap) -->
+      <path d="M -22 18 C -14 34, 14 34, 22 18" stroke-width="2.2" />
+      <path d="M -12 31 Q 0 36 12 31" stroke-width="1.8" />
+
+      <!-- Crossed legs in lotus pose -->
+      <path d="M -46 42 C -68 44, -74 62, -52 68 L 52 68 C 74 62, 68 44, 46 42" fill="#FAF7F2" />
+      <!-- Inner knee / robe folds -->
+      <path d="M -42 46 C -22 46, -6 56, 8 66" stroke-width="1.8" />
+      <path d="M 42 46 C 22 46, 6 56, -8 66" stroke-width="1.8" />
+      <path d="M -52 68 Q 0 74 52 68" stroke-width="2.4" />
+
+      <!-- Subtle lotus seat base line -->
+      <path d="M -68 78 Q 0 84 68 78" stroke="#C8963E" stroke-width="2" />
+      <path d="M -44 85 Q 0 89 44 85" stroke="#DFC081" stroke-width="1.3" />
+    </g>
+
+
+  </g>
+
+  <!-- ==================== RIGHT PANEL: OPEN LOOPS ==================== -->
+  <g id="right-panel">
+    <!-- Header -->
+    <text x="1200" y="128" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="600" fill="#2A2622" letter-spacing="0.5">
+      Deadly Open Loops
+    </text>
+    <text x="1200" y="162" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#A6423A" letter-spacing="2.2">
+      NO CONCLUSION · OVERLOAD &amp; DRIFT
+    </text>
+
+    <!-- Subtle chaotic background wash -->
+    <ellipse cx="1200" cy="485" rx="260" ry="225" fill="#EFE4E1" opacity="0.28" />
+
+    <!-- Tangled Open Loops (broken, unclosed arcs spiraling outward) -->
+    <g id="open-loops-tangle" fill="none" stroke-linecap="round">
+      <!-- Outer wide unfinished charcoal arcs -->
+      <path d="M 1010 340 A 210 190 0 0 1 1350 300" stroke="#3A3632" stroke-width="2.6" marker-end="url(#darkArrow)" />
+      <path d="M 1395 365 A 200 185 0 0 1 1380 620" stroke="#3A3632" stroke-width="2.2" marker-end="url(#darkArrow)" />
+      <path d="M 1315 690 A 215 170 0 0 1 995 620" stroke="#A6423A" stroke-width="2.8" marker-end="url(#rustArrow)" />
+      <path d="M 960 545 A 195 190 0 0 1 1030 285" stroke="#3A3632" stroke-width="2" marker-end="url(#darkArrow)" />
+
+      <!-- Overlapping broken medium loops -->
+      <path d="M 1055 440 C 980 280, 1260 240, 1345 410" stroke="#A6423A" stroke-width="2.5" marker-end="url(#rustArrow)" />
+      <path d="M 1310 495 C 1435 390, 1455 600, 1290 645" stroke="#3A3632" stroke-width="2.4" marker-end="url(#darkArrow)" />
+      <path d="M 1225 675 C 1070 730, 915 585, 1020 420" stroke="#3A3632" stroke-width="2.1" stroke-dasharray="9 6" marker-end="url(#darkArrow)" />
+      <path d="M 1090 305 C 1220 260, 1410 340, 1365 510" stroke="#3A3632" stroke-width="1.9" stroke-dasharray="7 5" marker-end="url(#darkArrow)" />
+
+      <!-- Tight spiraling / intersecting distraction paths -->
+      <path d="M 1110 420 C 1015 360, 1135 280, 1235 355" stroke="#A6423A" stroke-width="2.2" marker-end="url(#rustArrow)" />
+      <path d="M 1275 375 C 1380 315, 1465 440, 1345 520" stroke="#A6423A" stroke-width="2" marker-end="url(#rustArrow)" />
+      <path d="M 1070 555 C 930 570, 945 430, 1060 390" stroke="#3A3632" stroke-width="2" marker-end="url(#darkArrow)" />
+      <path d="M 1150 615 C 1045 695, 1215 735, 1315 630" stroke="#A6423A" stroke-width="2" marker-end="url(#rustArrow)" />
+      <path d="M 1255 565 C 1350 655, 1460 565, 1415 470" stroke="#3A3632" stroke-width="1.8" marker-end="url(#darkArrow)" />
+
+      <!-- Extra broken arcs radiating outward (losing direction) -->
+      <path d="M 1135 370 Q 1085 285 1175 245" stroke="#3A3632" stroke-width="1.7" marker-end="url(#darkArrow)" />
+      <path d="M 1270 390 Q 1370 295 1445 315" stroke="#A6423A" stroke-width="1.8" marker-end="url(#rustArrow)" />
+      <path d="M 1095 490 Q 960 470 925 415" stroke="#A6423A" stroke-width="1.7" marker-end="url(#rustArrow)" />
+      <path d="M 1290 520 Q 1415 535 1460 610" stroke="#3A3632" stroke-width="1.7" marker-end="url(#darkArrow)" />
+      <path d="M 1120 605 Q 1020 665 960 685" stroke="#3A3632" stroke-width="1.6" marker-end="url(#darkArrow)" />
+
+      <!-- Floating broken ellipses -->
+      <path d="M 1080 395 A 135 90 -24 0 1 1300 390" stroke="#6E665E" stroke-width="1.5" stroke-dasharray="5 5" />
+      <path d="M 1070 595 A 145 85 18 0 0 1325 585" stroke="#6E665E" stroke-width="1.5" stroke-dasharray="6 5" />
+      <path d="M 1150 310 C 1020 330, 995 545, 1115 620" stroke="#6E665E" stroke-width="1.4" opacity="0.7" />
+      <path d="M 1265 320 C 1390 360, 1415 555, 1275 635" stroke="#6E665E" stroke-width="1.4" opacity="0.7" />
+
+      <!-- Small dead-end marks (X) -->
+      <g stroke="#A6423A" stroke-width="2">
+        <path d="M 947 398 L 957 408 M 957 398 L 947 408" />
+        <path d="M 1452 299 L 1462 309 M 1462 299 L 1452 309" />
+        <path d="M 943 687 L 953 697 M 953 687 L 943 697" />
+      </g>
+    </g>
+
+    <!-- Minimalist Confused Person (Center of the tangle) -->
+    <g id="confused-person" transform="translate(1200, 505)" stroke="#2A2622" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <!-- White halo so figure reads clearly over the chaos -->
+      <circle cx="0" cy="0" r="64" fill="#FAF7F2" stroke="none" opacity="0.92" />
+
+      <!-- Little scribble of mental fog / confusion above head -->
+      <path d="M -22 -74 C -16 -86, -4 -78, -6 -68 C -8 -58, 6 -88, 12 -74 C 16 -64, 24 -78, 22 -84" stroke="#A6423A" stroke-width="1.9" />
+
+      <!-- Tiny question marks floating beside head -->
+      <text x="-44" y="-44" font-family="Georgia, serif" font-size="22" font-weight="600" fill="#A6423A" stroke="none">?</text>
+      <text x="32" y="-50" font-family="Georgia, serif" font-size="18" font-weight="600" fill="#5A5246" stroke="none">?</text>
+
+      <!-- Head (slightly tilted in confusion) -->
+      <circle cx="0" cy="-34" r="15" fill="#FAF7F2" />
+      <!-- Uneven eyes looking sideways -->
+      <circle cx="-6" cy="-35" r="1.4" fill="#2A2622" stroke="none" />
+      <circle cx="4" cy="-34" r="1.4" fill="#2A2622" stroke="none" />
+      <!-- Wavy uncertain mouth -->
+      <path d="M -6 -25 Q -2 -27 1 -24 Q 4 -22 7 -25" stroke-width="1.6" />
+
+      <!-- Hunched shoulders / torso -->
+      <path d="M -14 -16 C -18 4, -16 20, -14 30 L 14 30 C 16 20, 18 4, 14 -16 Z" fill="#FAF7F2" />
+
+      <!-- Left arm raised scratching head -->
+      <path d="M -14 -12 L -28 -26 L -14 -40" />
+      <!-- Right arm reaching out uncertainly -->
+      <path d="M 14 -12 L 32 -2 L 38 10" />
+
+      <!-- Legs walking nowhere / staggered -->
+      <path d="M -8 30 L -15 58 L -22 58" />
+      <path d="M 8 30 L 18 56 L 26 56" />
+    </g>
+
+
+  </g>
+</svg>

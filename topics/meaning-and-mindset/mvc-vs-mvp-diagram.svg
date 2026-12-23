@@ -1,0 +1,233 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <marker id="goldArrowEnd" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 2 L 10 6 L 1 10 L 3 6 Z" fill="#C8963E" />
+    </marker>
+    <marker id="goldArrowStart" viewBox="0 0 12 12" refX="3" refY="6" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 11 2 L 2 6 L 11 10 L 9 6 Z" fill="#C8963E" />
+    </marker>
+    <marker id="rustArrowEnd" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 10.5 6 L 1 10.5 L 3.5 6 Z" fill="#A6423A" />
+    </marker>
+    <marker id="rustArrowStart" viewBox="0 0 12 12" refX="3" refY="6" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 11 1.5 L 1.5 6 L 11 10.5 L 8.5 6 Z" fill="#A6423A" />
+    </marker>
+  </defs>
+
+  <!-- Warm cream paper background -->
+  <rect width="1600" height="900" fill="#FAF7F2" />
+
+  <!-- Subtle outer frame -->
+  <rect x="44" y="44" width="1512" height="812" rx="18" fill="none" stroke="#E6DFD3" stroke-width="1.5" />
+
+  <!-- Vertical divider -->
+  <line x1="800" y1="96" x2="800" y2="804" stroke="#E2D9C9" stroke-width="1.5" stroke-dasharray="4 6" />
+
+  <!-- Reusable crisp minimalist Brain geometry defined via <symbol> -->
+  <defs>
+    <g id="brain-shape">
+      <!-- Left hemisphere -->
+      <path d="M -2 -34 C -18 -40, -34 -30, -36 -14 C -44 -8, -46 8, -36 16 C -38 28, -26 38, -14 36 C -10 40, -2 38, -2 32 Z" />
+      <!-- Right hemisphere -->
+      <path d="M 2 -34 C 18 -40, 34 -30, 36 -14 C 44 -8, 46 8, 36 16 C 38 28, 26 38, 14 36 C 10 40, 2 38, 2 32 Z" />
+      <!-- Inner folds left -->
+      <path d="M -24 -18 C -16 -14, -14 -4, -22 2" stroke-width="2" />
+      <path d="M -28 14 C -18 12, -14 20, -18 26" stroke-width="2" />
+      <path d="M -10 -16 C -8 -8, -12 0, -6 10" stroke-width="1.8" />
+      <!-- Inner folds right -->
+      <path d="M 24 -18 C 16 -14, 14 -4, 22 2" stroke-width="2" />
+      <path d="M 28 14 C 18 12, 14 20, 18 26" stroke-width="2" />
+      <path d="M 10 -16 C 8 -8, 12 0, 6 10" stroke-width="1.8" />
+    </g>
+  </defs>
+
+  <!-- ==================== LEFT PANEL: MVC ==================== -->
+  <g id="left-panel">
+    <!-- Header -->
+    <text x="400" y="128" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="600" fill="#2A2622" letter-spacing="0.5">
+      MVC · Minimum Viable Content
+    </text>
+    <text x="400" y="162" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#8C7E66" letter-spacing="2.2">
+      CHEAP &amp; SCALABLE · 100× BUYING SIGNAL
+    </text>
+
+    <!-- Soft halo behind brain cluster -->
+    <ellipse cx="400" cy="602" rx="168" ry="86" fill="#F3E8CE" opacity="0.48" />
+
+    <!-- Bidirectional golden feedback arrows from 6 social cards to the 100-brain cluster -->
+    <g fill="none" stroke="#C8963E" stroke-width="2.3" stroke-linecap="round">
+      <!-- Card 1 -> left brain -->
+      <path d="M 148 400 Q 178 525, 290 572" marker-start="url(#goldArrowStart)" marker-end="url(#goldArrowEnd)" />
+      <!-- Card 2 -> left-center brain -->
+      <path d="M 244 332 Q 272 440, 326 544" marker-start="url(#goldArrowStart)" marker-end="url(#goldArrowEnd)" />
+      <!-- Card 3 -> center brain -->
+      <path d="M 346 300 Q 358 410, 382 528" marker-start="url(#goldArrowStart)" marker-end="url(#goldArrowEnd)" />
+      <!-- Card 4 -> center brain -->
+      <path d="M 454 300 Q 442 410, 418 528" marker-start="url(#goldArrowStart)" marker-end="url(#goldArrowEnd)" />
+      <!-- Card 5 -> right-center brain -->
+      <path d="M 556 332 Q 528 440, 474 544" marker-start="url(#goldArrowStart)" marker-end="url(#goldArrowEnd)" />
+      <!-- Card 6 -> right brain -->
+      <path d="M 652 400 Q 622 525, 510 572" marker-start="url(#goldArrowStart)" marker-end="url(#goldArrowEnd)" />
+    </g>
+
+    <!-- 6 Social Content Cards arranged in a graceful arc -->
+    <!-- Card 1: FB -->
+    <g transform="translate(106, 304)">
+      <rect width="78" height="90" rx="10" fill="#FFFFFF" stroke="#C8963E" stroke-width="2" />
+      <rect x="12" y="14" width="22" height="22" rx="5" fill="#F3E8CE" />
+      <text x="23" y="30" text-anchor="middle" font-family="-apple-system, Arial, sans-serif" font-size="13" font-weight="700" fill="#8C6220">f</text>
+      <line x1="12" y1="50" x2="66" y2="50" stroke="#DDD3C2" stroke-width="3" stroke-linecap="round" />
+      <line x1="12" y1="62" x2="54" y2="62" stroke="#DDD3C2" stroke-width="3" stroke-linecap="round" />
+      <line x1="12" y1="74" x2="40" y2="74" stroke="#E8E1D4" stroke-width="3" stroke-linecap="round" />
+    </g>
+
+    <!-- Card 2: X -->
+    <g transform="translate(200, 236)">
+      <rect width="78" height="90" rx="10" fill="#FFFFFF" stroke="#C8963E" stroke-width="2" />
+      <rect x="12" y="14" width="22" height="22" rx="5" fill="#F3E8CE" />
+      <text x="23" y="30" text-anchor="middle" font-family="-apple-system, Arial, sans-serif" font-size="12" font-weight="700" fill="#8C6220">X</text>
+      <line x1="12" y1="50" x2="64" y2="50" stroke="#DDD3C2" stroke-width="3" stroke-linecap="round" />
+      <line x1="12" y1="62" x2="58" y2="62" stroke="#DDD3C2" stroke-width="3" stroke-linecap="round" />
+      <line x1="12" y1="74" x2="44" y2="74" stroke="#E8E1D4" stroke-width="3" stroke-linecap="round" />
+    </g>
+
+    <!-- Card 3: LinkedIn -->
+    <g transform="translate(306, 204)">
+      <rect width="78" height="90" rx="10" fill="#FFFFFF" stroke="#C8963E" stroke-width="2" />
+      <rect x="12" y="14" width="22" height="22" rx="5" fill="#F3E8CE" />
+      <text x="23" y="29" text-anchor="middle" font-family="-apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#8C6220">in</text>
+      <line x1="12" y1="50" x2="66" y2="50" stroke="#DDD3C2" stroke-width="3" stroke-linecap="round" />
+      <line x1="12" y1="62" x2="60" y2="62" stroke="#DDD3C2" stroke-width="3" stroke-linecap="round" />
+      <line x1="12" y1="74" x2="46" y2="74" stroke="#E8E1D4" stroke-width="3" stroke-linecap="round" />
+    </g>
+
+    <!-- Card 4: Video / Reels -->
+    <g transform="translate(416, 204)">
+      <rect width="78" height="90" rx="10" fill="#FFFFFF" stroke="#C8963E" stroke-width="2" />
+      <rect x="12" y="14" width="54" height="36" rx="5" fill="#F3E8CE" />
+      <polygon points="35,24 35,40 48,32" fill="#C8963E" />
+      <line x1="12" y1="62" x2="62" y2="62" stroke="#DDD3C2" stroke-width="3" stroke-linecap="round" />
+      <line x1="12" y1="74" x2="44" y2="74" stroke="#E8E1D4" stroke-width="3" stroke-linecap="round" />
+    </g>
+
+    <!-- Card 5: Reddit -->
+    <g transform="translate(522, 236)">
+      <rect width="78" height="90" rx="10" fill="#FFFFFF" stroke="#C8963E" stroke-width="2" />
+      <circle cx="23" cy="25" r="11" fill="#F3E8CE" />
+      <text x="23" y="30" text-anchor="middle" font-family="-apple-system, Arial, sans-serif" font-size="12" font-weight="700" fill="#8C6220">r/</text>
+      <line x1="12" y1="50" x2="64" y2="50" stroke="#DDD3C2" stroke-width="3" stroke-linecap="round" />
+      <line x1="12" y1="62" x2="52" y2="62" stroke="#DDD3C2" stroke-width="3" stroke-linecap="round" />
+      <line x1="12" y1="74" x2="60" y2="74" stroke="#E8E1D4" stroke-width="3" stroke-linecap="round" />
+    </g>
+
+    <!-- Card 6: Blog / SEO -->
+    <g transform="translate(616, 304)">
+      <rect width="78" height="90" rx="10" fill="#FFFFFF" stroke="#C8963E" stroke-width="2" />
+      <rect x="12" y="14" width="22" height="22" rx="5" fill="#F3E8CE" />
+      <line x1="17" y1="22" x2="29" y2="22" stroke="#8C6220" stroke-width="2" stroke-linecap="round" />
+      <line x1="17" y1="28" x2="26" y2="28" stroke="#8C6220" stroke-width="2" stroke-linecap="round" />
+      <line x1="12" y1="50" x2="66" y2="50" stroke="#DDD3C2" stroke-width="3" stroke-linecap="round" />
+      <line x1="12" y1="62" x2="62" y2="62" stroke="#DDD3C2" stroke-width="3" stroke-linecap="round" />
+      <line x1="12" y1="74" x2="48" y2="74" stroke="#E8E1D4" stroke-width="3" stroke-linecap="round" />
+    </g>
+
+    <!-- Label for the 6 cards (with crisp opaque backdrop so arrows pass cleanly behind) -->
+    <rect x="242" y="408" width="316" height="28" rx="14" fill="#FAF7F2" stroke="#E8DEC7" stroke-width="1" />
+    <text x="400" y="426" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" fill="#8C6220" letter-spacing="1.4">
+      5–6 SOCIAL POSTS ACROSS PLATFORMS
+    </text>
+
+    <!-- Cluster of Brains + x100 badge (representing 100 brains) -->
+    <g fill="#FAF7F2" stroke="#2A2622" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Back row (subtle smaller brains) -->
+      <g transform="translate(302, 578) scale(0.68)" opacity="0.55">
+        <use href="#brain-shape" />
+      </g>
+      <g transform="translate(498, 578) scale(0.68)" opacity="0.55">
+        <use href="#brain-shape" />
+      </g>
+      <!-- Mid row -->
+      <g transform="translate(332, 608) scale(0.84)" opacity="0.82">
+        <use href="#brain-shape" />
+      </g>
+      <g transform="translate(468, 608) scale(0.84)" opacity="0.82">
+        <use href="#brain-shape" />
+      </g>
+      <!-- Front center brain -->
+      <g transform="translate(400, 602) scale(1.06)">
+        <use href="#brain-shape" />
+      </g>
+    </g>
+
+    <!-- Crisp gold x100 badge -->
+    <g transform="translate(532, 586)">
+      <rect width="74" height="34" rx="17" fill="#C8963E" />
+      <text x="37" y="23" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#FFFFFF" letter-spacing="0.5">
+        ×100
+      </text>
+    </g>
+
+    <text x="400" y="688" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="600" fill="#5A5246" letter-spacing="1.6">
+      100 BRAINS · VALIDATE FAST
+    </text>
+  </g>
+
+  <!-- ==================== RIGHT PANEL: MVP ==================== -->
+  <g id="right-panel">
+    <!-- Header -->
+    <text x="1200" y="128" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="600" fill="#2A2622" letter-spacing="0.5">
+      MVP · Minimum Viable Product
+    </text>
+    <text x="1200" y="162" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#A6423A" letter-spacing="2.2">
+      EXPENSIVE &amp; HARD TO CHANGE
+    </text>
+
+    <!-- Subtle background wash -->
+    <ellipse cx="1200" cy="465" rx="220" ry="200" fill="#EFE4E1" opacity="0.28" />
+
+    <!-- Single heavy rigid Product Offering Box (Top) -->
+    <g id="mvp-box" transform="translate(1078, 252)">
+      <!-- Heavy offset shadow suggesting weight -->
+      <rect x="8" y="10" width="244" height="148" rx="10" fill="#DDD2CE" />
+      <!-- Main heavy box -->
+      <rect width="244" height="148" rx="10" fill="#FFFFFF" stroke="#2A2622" stroke-width="3.4" />
+      <!-- Inner heavy frame -->
+      <rect x="12" y="12" width="220" height="124" rx="5" fill="none" stroke="#D8C9C5" stroke-width="1.5" />
+      <!-- Corner bolts/rivets showing rigidity -->
+      <circle cx="22" cy="22" r="3.5" fill="#A6423A" />
+      <circle cx="222" cy="22" r="3.5" fill="#A6423A" />
+      <circle cx="22" cy="126" r="3.5" fill="#A6423A" />
+      <circle cx="222" cy="126" r="3.5" fill="#A6423A" />
+
+      <!-- Isometric cube icon inside -->
+      <g transform="translate(122, 60)" fill="none" stroke="#2A2622" stroke-width="2.4" stroke-linejoin="round">
+        <polygon points="0,-24 24,-10 24,18 0,32 -24,18 -24,-10" fill="#F5EAE8" />
+        <polyline points="-24,-10 0,4 24,-10" />
+        <line x1="0" y1="4" x2="0" y2="32" />
+      </g>
+
+      <text x="122" y="118" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#2A2622" letter-spacing="1.4">
+        1 PRODUCT OFFERING
+      </text>
+    </g>
+
+    <!-- Single heavy bidirectional rust arrow connecting Box <-> Brain -->
+    <g fill="none" stroke="#A6423A" stroke-width="4" stroke-linecap="round">
+      <line x1="1200" y1="422" x2="1200" y2="532" marker-start="url(#rustArrowStart)" marker-end="url(#rustArrowEnd)" />
+    </g>
+
+    <!-- Small subtle lock icon next to the stiff arrow -->
+    <g transform="translate(1226, 466)" fill="none" stroke="#A6423A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="0" y="9" width="18" height="14" rx="2.5" fill="#FAF7F2" />
+      <path d="M 4 9 V 5 A 5 5 0 0 1 14 5 V 9" />
+    </g>
+
+    <!-- Brain (Bottom Center) -->
+    <g transform="translate(1200, 605) scale(1.25)" fill="#FAF7F2" stroke="#2A2622" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#brain-shape" />
+    </g>
+    <text x="1200" y="688" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="600" fill="#5A5246" letter-spacing="1.6">
+      1 BRAIN · SLOW &amp; COSTLY
+    </text>
+  </g>
+</svg>

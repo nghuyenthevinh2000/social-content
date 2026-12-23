@@ -404,6 +404,15 @@ Remove only the unsupported defense. If it contains a real claim, state that cla
 
 One rejected option may be valid. Several short, unrelated rejections are a stronger sign. Ask what new information each sentence adds. If it only records an earlier edit, rewrite the paragraph around its main point.
 
+### 36. Exclamations, drawn-out emotion, and filler transitions
+
+**Words to watch:** suddenly, strangely, oddly, unexpectedly, turns out, looking back, little did I know; Vietnamese equivalents such as `tự dưng`, `một cách kỳ lạ`, `kéo dài âm ỉ`, `hóa ra`, `cứ ngỡ`, `chuyện xảy ra ngoài dự đoán`, `nhìn lại theo thứ tự`, `cái chết nhất`, `bị rò rỉ từng chút`, `muốn đầu óc còn chỗ thở`.
+**Problem:** Drafts often pad facts with exclamations, prolonged emotional description, or throat-clearing transition sentences before stating what happened. Keep the factual feeling only when it carries real meaning; cut the dramatic wrapper and go straight to the point.
+**Before:**
+> Nhìn lại theo thứ tự, mỗi thử nghiệm đều từng có lý do rất hợp lý ở thời điểm bắt đầu. Chuyện xảy ra ngoài dự đoán: khách quay lại xin thêm mẫu miễn phí. Hóa ra lượt hiển thị chẳng đảm bảo gì cho nhu cầu thật.
+**After:**
+> Khách quay lại xin thêm mẫu miễn phí. Hiển thị cao không tạo ra nhu cầu nếu thiếu bộ lọc về giá và chân dung khách hàng.
+
 ## Check for false positives
 
 ### What not to flag
