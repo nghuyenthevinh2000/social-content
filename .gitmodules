@@ -1,9 +1,6 @@
 [submodule "projects/innovation-research"]
 	path = projects/innovation-research
 	url = https://github.com/nghuyenthevinh2000/innovation-research.git
-[submodule "projects/transparency-fun"]
-	path = projects/transparency-fun
-	url = https://github.com/nghuyenthevinh2000/transparency-fun.git
 [submodule "tools/reddit-research-mcp"]
 	path = tools/reddit-research-mcp
 	url = https://github.com/dialog-tools/reddit-research-mcp.git
@@ -28,3 +25,6 @@
 [submodule "tools/postiz-app"]
 	path = tools/postiz-app
 	url = https://github.com/gitroomhq/postiz-app.git
+[submodule "projects/zen-labs"]
+	path = projects/zen-labs
+	url = https://github.com/nghuyenthevinh2000/zen-labs.git
